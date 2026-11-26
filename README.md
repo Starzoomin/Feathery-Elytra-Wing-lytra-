@@ -3,6 +3,8 @@
 Turn your elytra into a pair of **real feathered wings**. Every feather is individually modeled with real thickness, the wings breathe, bounce, flap and fold, and they still fly exactly like an elytra.
 
 > Fabric · Minecraft **26.3** · client-side
+>
+> **[⬇ Download the latest version](../../releases/latest)**
 
 ---
 
@@ -71,8 +73,9 @@ Wear a **different skin while your wings are out**. Your normal skin comes back 
 ## Installation
 
 1. Install Fabric Loader for Minecraft 26.3.
-2. Put `Wing-Lytra-1.0.0.jar` and Fabric API in your `mods` folder.
-3. Start the game and put on an elytra.
+2. Download `Wing-Lytra-1.0.0.jar` from the [Releases page](../../releases/latest) (under **Assets**).
+3. Put it and Fabric API in your `mods` folder.
+4. Start the game and put on an elytra.
 
 ## Who gets the wings?
 
