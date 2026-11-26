@@ -111,7 +111,7 @@ The jar ends up in `build/libs/`.
 
 ## Credits
 
-Idea, design direction and testing by the author. The code and the feather textures were made with the help of AI tools (Claude and ChatGPT).
+Idea, design and testing by Starzoom.
 
 ## License
 
