@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "winglytra",
+  "version": "${version}",
+  "name": "Wing-Lytra",
+  "description": "Personal feathered wings that work like an elytra, only for the owner's account. Individually modeled feathers, custom idle and flight animations; plays nicely with Fresh Animations / EMF. Settings: Mod Menu -> Wing-Lytra.",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.winglytra.WingLytra"],
+    "client": ["dev.winglytra.WingLytraClient"],
+    "modmenu": ["dev.winglytra.client.ModMenuIntegration"]
+  },
+  "mixins": ["winglytra.mixins.json"],
+  "depends": {"fabricloader": ">=0.20.1", "fabric-api": "*", "minecraft": "${minecraft}", "java": ">=25"},
+  "suggests": {"modmenu": "*"}
+}
