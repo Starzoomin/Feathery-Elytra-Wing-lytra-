@@ -31,7 +31,7 @@ Spring physics drive every joint, so the wings overshoot, settle and react inste
 - Primaries, secondaries, coverts and shoulder feathers, layered and overlapping like roof tiles.
 - Each feather is a **solid 3D mesh**, not a flat card. They have real edges and never look paper-thin.
 - Folded wings show only a few feathers; the rest fan in as the wings open.
-- Follows your body with **Fresh Animations / EMF**, so the wings lean, bob and crouch with you.
+- Follows your body with **Fresh Animations** and its **FA+Player** add-on (via EMF), so the wings lean, bob and crouch with you.
 
 ### Colours
 - **15 presets:** Silver, Charcoal, Galaxy, Amethyst, Celestial Gold, Frost, Ember, Rose, Emerald, Midnight, Crimson, Phoenix, Ocean, **Rainbow (animated)** and **Custom**.
@@ -90,7 +90,7 @@ All settings live in `config/wing-lytra.json`; skins go in `config/wing-lytra/sk
 
 ## Compatibility
 
-- **Fresh Animations / Entity Model Features:** supported; the wings follow the animated body.
+- **Fresh Animations + FA+Player:** built and tested to work together. The wings attach to the animated body, so they move with FA+Player's idle, walking and crouching animations instead of floating in place. Needs Entity Model Features (EMF), which Fresh Animations requires anyway.
 - **Capes, cape mods, elytra resource packs, Vanilla Tweaks:** the wings take priority while they're showing.
 - **Shaders (Iris):** the wings are drawn as a normal entity model, but this hasn't been tested with every shader pack.
 
