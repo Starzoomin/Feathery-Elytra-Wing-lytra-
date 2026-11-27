@@ -4,6 +4,7 @@
   "version": "${version}",
   "name": "Wing-Lytra",
   "description": "Personal feathered wings that work like an elytra, only for the owner's account. Individually modeled feathers, custom idle and flight animations; plays nicely with Fresh Animations / EMF. Settings: Mod Menu -> Wing-Lytra.",
+  "icon": "assets/winglytra/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["dev.winglytra.WingLytra"],
