@@ -21,7 +21,7 @@ public final class WingSettingsScreen extends Screen {
 
     private final Screen parent;
     private Button presetButton;
-    private EditBox rootBox, mainBox, tipBox;
+    private Button rootBtn, mainBtn, tipBtn;
     private int colX0, colX1, colW, top, barY;
 
     public WingSettingsScreen(Screen parent) {
@@ -50,11 +50,11 @@ public final class WingSettingsScreen extends Screen {
         y += gap;
         toggle(colX0, y, "Shimmer", () -> c.shimmer, v -> c.shimmer = v);
         y += gap;
-        rootBox = colorBox(colX0, y, c.customRoot, v -> c.customRoot = v);
+        rootBtn = colorButton(colX0, y, ColorWheelScreen.Part.ROOT, c.customRoot);
         y += gap;
-        mainBox = colorBox(colX0, y, c.customMain, v -> c.customMain = v);
+        mainBtn = colorButton(colX0, y, ColorWheelScreen.Part.MAIN, c.customMain);
         y += gap;
-        tipBox = colorBox(colX0, y, c.customTip, v -> c.customTip = v);
+        tipBtn = colorButton(colX0, y, ColorWheelScreen.Part.TIP, c.customTip);
         y += gap;
         toggle(colX0, y, "Hide cape with wings", () -> c.hideCapeWithWings, v -> c.hideCapeWithWings = v);
 
@@ -156,20 +156,11 @@ public final class WingSettingsScreen extends Screen {
         });
     }
 
-    /** "Root/Main/Tip" hex box: typing a valid colour switches the preset to Custom. */
-    private EditBox colorBox(int x, int y, String value, Consumer<String> set) {
-        EditBox box = new EditBox(this.font, x + 40, y, 84, 20, Component.literal("Colour"));
-        box.setMaxLength(7);
-        box.setValue(value == null ? "" : value);
-        box.setHint(Component.literal("#RRGGBB"));
-        box.setResponder(s -> {
-            if (!WingColors.isColor(s)) return;
-            set.accept(WingColors.hex(WingColors.parse(s, 0)));
-            WingConfig.get().colorPreset = "custom";
-            save();
-            presetButton.setMessage(presetLabel());
-        });
-        return addRenderableWidget(box);
+    /** "Root/Main/Tip" button showing the hex code; opens the colour wheel for that part (picking switches to Custom). */
+    private Button colorButton(int x, int y, ColorWheelScreen.Part part, String value) {
+        String hex = WingColors.hex(WingColors.parse(value, 0x808080));
+        return addRenderableWidget(Button.builder(Component.literal(part.label + ": " + hex),
+                b -> this.minecraft.gui.setScreen(new ColorWheelScreen(this, part))).bounds(x, y, colW - 26, 20).build());
     }
 
     private void cyclePreset(int dir) {
@@ -212,20 +203,19 @@ public final class WingSettingsScreen extends Screen {
             g.fill(x0 + i, barY, x0 + i + 1, barY + 5, col);
         }
 
-        // Labels and swatches for the custom colour boxes.
-        drawColorRow(g, rootBox, "Root", c.customRoot);
-        drawColorRow(g, mainBox, "Main", c.customMain);
-        drawColorRow(g, tipBox, "Tip", c.customTip);
+        // Swatches next to the custom colour buttons.
+        drawSwatch(g, rootBtn, c.customRoot);
+        drawSwatch(g, mainBtn, c.customMain);
+        drawSwatch(g, tipBtn, c.customTip);
 
         String err = SkinSwap.error;
         String hint = err != null ? err : "Put on an elytra to spread your wings. Only you see them.";
         g.text(this.font, hint, this.width / 2 - this.font.width(hint) / 2, this.height - 14, err != null ? 0xFFFF9C9C : 0xFF9C93C0);
     }
 
-    private void drawColorRow(GuiGraphicsExtractor g, EditBox box, String name, String value) {
-        if (box == null) return;
-        int y = box.getY();
-        g.text(this.font, name, colX0 + 2, y + 6, 0xFFE0E0E0);
+    private void drawSwatch(GuiGraphicsExtractor g, Button button, String value) {
+        if (button == null) return;
+        int y = button.getY();
         int sx = colX0 + colW - 22;
         g.fill(sx, y, sx + 22, y + 20, 0xFF000000);
         g.fill(sx + 1, y + 1, sx + 21, y + 19, 0xFF000000 | WingColors.parse(value, 0x808080));
@@ -242,7 +232,7 @@ public final class WingSettingsScreen extends Screen {
         String s = WingConfig.get().wingSkin;
         if (s == null || s.isBlank()) return Component.literal("Skin with wings: Off");
         String n = s.toLowerCase(java.util.Locale.ROOT).endsWith(".png") ? s.substring(0, s.length() - 4) : s;
-        if (n.length() > 14) n = n.substring(0, 13) + "2026";
+        if (n.length() > 14) n = n.substring(0, 13) + "..";
         return Component.literal("Skin with wings: " + n);
     }
 

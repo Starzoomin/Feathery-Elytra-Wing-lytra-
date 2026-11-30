@@ -1,7 +1,7 @@
 import groovy.json.JsonSlurper
 plugins { id 'java' }
 
-version = '1.0.1'
+version = '1.0.2'
 group = 'dev.winglytra'
 base { archivesName = 'Wing-Lytra' }
 
@@ -23,7 +23,8 @@ dependencies {
     compileOnly 'net.fabricmc:fabric-loader:0.20.1'
     compileOnly 'net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7'
     compileOnly 'io.github.llamalad7:mixinextras-common:0.5.5'
-    compileOnly files(new File(System.getenv("APPDATA"), "Polyfrost/OneClient/.minecraft/mods/26.3 Fabric/modmenu-21.0.1.jar"))
+    // Mod Menu (any version) from the OneClient mods folder; point this at your own copy if it lives elsewhere
+    compileOnly fileTree(dir: new File(System.getenv("APPDATA"), "Polyfrost/OneClient/.minecraft/mods/26.3 Fabric"), include: "modmenu-*.jar")
 }
 
 java { toolchain.languageVersion = JavaLanguageVersion.of(25) }

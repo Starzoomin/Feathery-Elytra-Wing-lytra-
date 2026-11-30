@@ -137,7 +137,23 @@ public final class WingColors {
         return x * x * (3 - 2 * x);
     }
 
-    static int hsv(float h, float s, float v) {
+    /** 0xRRGGBB -> {hue 0..1, saturation 0..1, value 0..1}. */
+    public static float[] toHsv(int rgb) {
+        float r = ((rgb >> 16) & 255) / 255f, g = ((rgb >> 8) & 255) / 255f, b = (rgb & 255) / 255f;
+        float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b)), d = max - min;
+        float h = 0;
+        if (d > 0) {
+            if (max == r) h = ((g - b) / d) % 6f;
+            else if (max == g) h = (b - r) / d + 2f;
+            else h = (r - g) / d + 4f;
+            h /= 6f;
+            if (h < 0) h += 1f;
+        }
+        return new float[]{h, max == 0 ? 0 : d / max, max};
+    }
+
+    /** Hue in turns (0..1), saturation and value 0..1 -> 0xRRGGBB. */
+    public static int hsv(float h, float s, float v) {
         h = (h - (float) Math.floor(h)) * 6f;
         int i = (int) h;
         float f = h - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
