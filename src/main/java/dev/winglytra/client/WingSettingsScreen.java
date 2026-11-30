@@ -236,7 +236,11 @@ public final class WingSettingsScreen extends Screen {
         return Component.literal("Skin with wings: " + n);
     }
 
-    private static Component presetLabel() { return Component.literal(WingColors.preset(WingConfig.get().colorPreset).name()); }
+    private static Component presetLabel() {
+        WingColors.Preset p = WingColors.preset(WingConfig.get().colorPreset);
+        if (p.id().equals("theme")) return Component.literal("Zoom theme: " + WingColors.themeName(WingColors.themeSource.get()));
+        return Component.literal(p.name());
+    }
 
     private static String nice(String id) {
         if (id == null || id.isEmpty()) return "";

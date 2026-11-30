@@ -32,9 +32,53 @@ public final class WingColors {
             new Preset("blood",     "Crimson",       Texture.TINT,     0x4A0008, 0xC81E32, 0xFF9AA2),
             new Preset("phoenix",   "Phoenix",       Texture.TINT,     0xB31A00, 0xFFA21F, 0xFFF3A8),
             new Preset("ocean",     "Ocean",         Texture.TINT,     0x003A5C, 0x1FB5C9, 0xC8FFF6),
+            new Preset("theme",     "Match Zoom theme", Texture.TINT, 0, 0, 0),
             new Preset("rainbow",   "Rainbow (animated)", Texture.TINT, 0, 0, 0),
             new Preset("custom",    "Custom",        Texture.TINT,     0, 0, 0),
     };
+
+    // ---------------------------------------------------------------- "Match Zoom theme"
+
+    /**
+     * Wing colours for every Zoom Themes theme: {root, main, tip}, taken from that theme's own colour ramp
+     * (4th, 6th and 8th of its 8 colours), so the wings sit in the same palette as the UI.
+     */
+    public static final java.util.Map<String, int[]> THEME_COLORS = java.util.Map.ofEntries(
+            java.util.Map.entry("fire",      new int[]{0x6E120A, 0xE04818, 0xFFE2A0}),
+            java.util.Map.entry("redstone",  new int[]{0x5E0A08, 0xD82A10, 0xFFC0A8}),
+            java.util.Map.entry("crimson",   new int[]{0x60122C, 0xC82A4C, 0xFFC8D2}),
+            java.util.Map.entry("lava",      new int[]{0x4E3020, 0xD8620E, 0xFFE6A0}),
+            java.util.Map.entry("sunset",    new int[]{0x6E2430, 0xE0662A, 0xFFE2A0}),
+            java.util.Map.entry("autumn",    new int[]{0x5E3410, 0xC8661A, 0xFFD890}),
+            java.util.Map.entry("honey",     new int[]{0x6A4508, 0xD89C14, 0xFFF2B0}),
+            java.util.Map.entry("sunlight",  new int[]{0x6E5810, 0xD8B828, 0xFFFBD0}),
+            java.util.Map.entry("lightning", new int[]{0x363C52, 0xFFE040, 0xFFFBD0}),
+            java.util.Map.entry("forest",    new int[]{0x1A4E24, 0x46A048, 0xD4F5A6}),
+            java.util.Map.entry("emerald",   new int[]{0x10522C, 0x22B058, 0xD0FFE0}),
+            java.util.Map.entry("slime",     new int[]{0x2E5C12, 0x72C02A, 0xE8FFC0}),
+            java.util.Map.entry("tide",      new int[]{0x164E66, 0x3898BE, 0xE0F6FF}),
+            java.util.Map.entry("frost",     new int[]{0x2F4F78, 0x78A9D3, 0xF2F9FF}),
+            java.util.Map.entry("sky",       new int[]{0x285078, 0x5C98C8, 0xEEF8FF}),
+            java.util.Map.entry("ocean",     new int[]{0x1A266C, 0x4460D0, 0xD0E0FF}),
+            java.util.Map.entry("midnight",  new int[]{0x141C46, 0x3A4E90, 0xE0E8FF}),
+            java.util.Map.entry("ender",     new int[]{0x2A143E, 0x6A3696, 0xEAD0FF}),
+            java.util.Map.entry("galaxy",    new int[]{0x2C205C, 0x5B47C2, 0xEEE6FF}),
+            java.util.Map.entry("amethyst",  new int[]{0x46226A, 0x8C50C0, 0xF2E2FF}),
+            java.util.Map.entry("enchanted", new int[]{0x441C66, 0x8E46C6, 0xFBE6FF}));
+
+    /** Used when Zoom Themes is off or not installed: soft silver. */
+    static final int[] NO_THEME = {0x5A5A6E, 0xD8D8E4, 0xFFFFFF};
+
+    /** Which Zoom theme is on right now (an id like "frost"), or null. Set by the client; stays null offline. */
+    public static java.util.function.Supplier<String> themeSource = () -> null;
+
+    public static String themeName(String id) {
+        if (id == null || !THEME_COLORS.containsKey(id)) return "none";
+        return switch (id) {
+            case "ocean" -> "Deep Ocean"; case "slime" -> "Toxic Slime"; case "crimson" -> "Crimson Nether";
+            default -> Character.toUpperCase(id.charAt(0)) + id.substring(1);
+        };
+    }
 
     public static Preset preset(String id) {
         if (id != null) for (Preset p : PRESETS) if (p.id().equalsIgnoreCase(id)) return p;
@@ -82,6 +126,9 @@ public final class WingColors {
             root = hsv(hue + 0.05f, 0.85f, 0.45f);
             main = hsv(hue, 0.55f, 1f);
             tip = hsv(hue - 0.08f, 0.25f, 1f);
+        } else if (p.id().equals("theme")) {
+            int[] tc = THEME_COLORS.getOrDefault(themeSource.get(), NO_THEME);
+            root = tc[0]; main = tc[1]; tip = tc[2];
         } else if (p.id().equals("custom")) {
             root = parse(cfg.customRoot, 0x3A1470);
             main = parse(cfg.customMain, 0xA77CFF);
