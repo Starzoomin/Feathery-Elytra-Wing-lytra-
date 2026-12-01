@@ -59,6 +59,18 @@ public final class WingConfig {
     /** Arm style for that skin: same (as your normal skin), wide, slim. */
     public String wingSkinArms = "same";
 
+    // ---- The settings screen itself (Looks page)
+    /** UI colour: frost, rose, mint, amber, lavender, coral, mono, wings (match the wings) or theme (match Frost Themes). */
+    public String uiAccent = "frost";
+    /** glass (see-through), solid or clear (very see-through). */
+    public String uiStyle = "glass";
+    /** small (one GUI step smaller) or normal. */
+    public String uiSize = "small";
+    public boolean uiSounds = true;
+    public float uiVolume = 1.0f;
+    /** Smooth scrolling, sliding pages and switches. */
+    public boolean uiAnimations = true;
+
     /** Your own named looks, saved from the "My presets" screen. */
     public List<Look> savedLooks = new ArrayList<>();
 

@@ -84,6 +84,9 @@ public final class ColorWheelScreen extends PanelScreen {
         hexText = hex;
     }
 
+    @Override protected void applyLook() { WingSettingsScreen.applyWingLook(); }
+    @Override protected boolean smallUi() { return !"normal".equals(WingConfig.get().uiSize); }
+
     // ---------------------------------------------------------------- layout
 
     @Override
@@ -225,10 +228,7 @@ public final class ColorWheelScreen extends PanelScreen {
     protected void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
         mouseX = mx; mouseY = my;
         ensureWheel();
-        // Glass panel
-        Ui.round(g, px - 1, py - 1, pw + 2, ph + 2, Ui.PANEL_EDGE);
-        Ui.round(g, px, py, pw, ph, Ui.PANEL);
-        g.fillGradient(px + 2, py + 1, px + pw - 2, py + ph / 3, 0x14FFFFFF, 0x00FFFFFF);
+        Ui.panel(g, px, py, pw, ph);
 
         g.text(this.font, part.label + " colour", px + 14, py + 14, Ui.TEXT, false);
         for (Part p : Part.values()) {

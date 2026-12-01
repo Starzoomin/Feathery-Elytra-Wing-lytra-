@@ -30,7 +30,8 @@ abstract class PanelScreen extends Screen {
     @Override
     protected final void init() {
         int gs = this.minecraft.getWindow().getGuiScale();
-        s = gs >= 3 ? (gs - 1f) / gs : 1f;
+        s = gs >= 3 && smallUi() ? (gs - 1f) / gs : 1f;
+        applyLook();
         vw = (int) (this.width / s);
         vh = (int) (this.height / s);
         layout();
@@ -42,6 +43,11 @@ abstract class PanelScreen extends Screen {
         this.clearWidgets();
         this.init();
     }
+
+    /** Size setting: true = draw one GUI step smaller. */
+    protected boolean smallUi() { return true; }
+    /** Called every frame before drawing: hand the Looks settings (colour, style, sounds ...) to {@link Ui#apply}. */
+    protected void applyLook() {}
 
     protected abstract void layout();
     protected abstract void draw(GuiGraphicsExtractor g, int mx, int my, float dt);
@@ -60,6 +66,7 @@ abstract class PanelScreen extends Screen {
             long now = System.nanoTime();
             float dt = lastFrame == 0 ? 0.016f : Math.min(0.1f, (now - lastFrame) / 1e9f);
             lastFrame = now;
+            applyLook();
             g.pose().pushMatrix();
             g.pose().scale(s, s);
             draw(g, (int) (mx / s), (int) (my / s), dt);

@@ -30,7 +30,8 @@ public final class WingSettingsScreen extends PanelScreen {
         COLOURS("Colours", Ui.ICON_COLOURS, "Pick a preset, or fine-tune your own"),
         SHAPE("Shape & motion", Ui.ICON_FEATHER, "Size, feathers and how the wings move"),
         SKIN("Skin", Ui.ICON_SKIN, "Wear a different skin while your wings are out"),
-        LOOKS("Saved looks", Ui.ICON_BOOK, "Save your whole look and load it back");
+        PRESETS("Presets", Ui.ICON_BOOK, "Save your whole look and load it back"),
+        LOOKS("Looks", Ui.ICON_LOOKS, "Colour, style, size, sounds and animations of this screen");
         final String label, hint;
         final String[] icon;
         Page(String label, String[] icon, String hint) { this.label = label; this.icon = icon; this.hint = hint; }
@@ -59,6 +60,9 @@ public final class WingSettingsScreen extends PanelScreen {
     // the look-name field
     private String nameText = "";
     private boolean nameFocused;
+    // animation state
+    private float frameDt = 0.016f, pageAnim = 1f, wingsKnob = -1f;
+    private boolean relayoutAfterClick;
 
     public WingSettingsScreen(Screen parent) {
         super(Component.literal("Wing-Lytra"));
@@ -145,6 +149,28 @@ public final class WingSettingsScreen extends PanelScreen {
                 y += 32;
             }
             case LOOKS -> {
+                y = header(y, "UI colour");
+                List<String[]> opts = new ArrayList<>();
+                for (String[] a : Ui.ACCENTS) opts.add(new String[]{a[0], a[1]});
+                opts.add(new String[]{"wings", "Match wings"});
+                opts.add(new String[]{"theme", "Match theme"});
+                int aw = 0;
+                for (String[] o : opts) aw = Math.max(aw, this.font.width(o[1]) + 30);
+                int cols = Math.max(1, Math.min(3, (cw + 5) / (aw + 5)));
+                aw = (cw - (cols - 1) * 5) / cols;
+                for (int i = 0; i < opts.size(); i++)
+                    controls.add(new AccentCard(opts.get(i)[0], opts.get(i)[1], (i % cols) * (aw + 5), y + (i / cols) * 25, aw));
+                y += ((opts.size() + cols - 1) / cols) * 25 + 6;
+                y = header(y, "Style");
+                controls.add(new Segmented("Panels", Ui.STYLES, y, () -> c.uiStyle, v -> c.uiStyle = v)); y += 40;
+                controls.add(new Segmented("Size", Ui.SIZES, y, () -> c.uiSize, v -> { c.uiSize = v; relayoutAfterClick = true; })); y += 46;
+                y = header(y, "Sound");
+                controls.add(new Toggle("Sounds", "Clicks, switches, slider ticks and chimes", y, () -> c.uiSounds, v -> c.uiSounds = v)); y += 32;
+                controls.add(new Slider("Volume", 0f, 1f, y, () -> c.uiVolume, v -> c.uiVolume = v)); y += 40;
+                y = header(y, "Animations");
+                controls.add(new Toggle("Animations", "Smooth scrolling, sliding pages and switches", y, () -> c.uiAnimations, v -> c.uiAnimations = v)); y += 32;
+            }
+            case PRESETS -> {
                 y = header(y, "Save this look");
                 int saveW = this.font.width("Save") + 26;
                 controls.add(new NameField(y, cw - saveW - 5));
@@ -211,6 +237,32 @@ public final class WingSettingsScreen extends PanelScreen {
 
     private static float time() { return (System.currentTimeMillis() % 1_000_000L) / 50f; }
 
+    // ---------------------------------------------------------------- Looks (the UI's own colour, style, sounds ...)
+
+    /** The UI colour for an option on the Looks page; "wings" and "theme" follow the wings / Frost Themes. */
+    static int uiColour(String id) {
+        int c;
+        if (id.equals("wings")) {
+            WingColors.Ramp r = new WingColors.Ramp();
+            WingColors.fill(r, WingConfig.get(), 1f, false, time());
+            c = r.flat ? 0xC9C6D6 : r.main;
+        } else if (id.equals("theme")) {
+            int[] tc = WingColors.THEME_COLORS.get(WingColors.themeSource.get());
+            c = tc == null ? 0x8EC6F0 : tc[1];
+        } else return Ui.accentOf(id);
+        // keep it bright enough to read as an accent
+        float[] hsb = java.awt.Color.RGBtoHSB((c >> 16) & 255, (c >> 8) & 255, c & 255, null);
+        return java.awt.Color.HSBtoRGB(hsb[0], Math.min(hsb[1], 0.7f), Math.max(hsb[2], 0.78f)) & 0xFFFFFF;
+    }
+
+    static void applyWingLook() {
+        WingConfig c = WingConfig.get();
+        Ui.apply(uiColour(c.uiAccent), c.uiStyle, c.uiSounds, c.uiVolume, c.uiAnimations);
+    }
+
+    @Override protected void applyLook() { applyWingLook(); }
+    @Override protected boolean smallUi() { return !"normal".equals(WingConfig.get().uiSize); }
+
     private int maxScroll() { return Math.max(0, contentH - ch); }
 
     // ================================================================ drawing
@@ -218,15 +270,14 @@ public final class WingSettingsScreen extends PanelScreen {
     @Override
     protected void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
         mouseX = mx; mouseY = my;
-        // smooth scrolling: glide toward the target
+        frameDt = dt;
+        // smooth scrolling: glide toward the target (instant with animations off)
         scrollTarget = Math.max(0, Math.min(scrollTarget, maxScroll()));
-        scroll += (scrollTarget - scroll) * Math.min(1f, dt * 14f);
+        scroll = Ui.approach(scroll, scrollTarget, dt, 14f);
         if (Math.abs(scrollTarget - scroll) < 0.3f) scroll = scrollTarget;
+        pageAnim = Ui.approach(pageAnim, 1f, dt, 9f);
 
-        // Glass panel with a gloss along the top
-        Ui.round(g, px - 1, py - 1, pw + 2, ph + 2, Ui.PANEL_EDGE);
-        Ui.round(g, px, py, pw, ph, Ui.PANEL);
-        g.fillGradient(px + 2, py + 1, px + pw - 2, py + ph / 3, 0x14FFFFFF, 0x00FFFFFF);
+        Ui.panel(g, px, py, pw, ph);
         Ui.round(g, px, py, sw, ph, Ui.SIDEBAR);
         g.fill(px + sw, py + 8, px + sw + 1, py + ph - 8, Ui.LINE);
         drawSidebar(g, mx, my);
@@ -244,8 +295,8 @@ public final class WingSettingsScreen extends PanelScreen {
         }
         g.disableScissor();
         // soft fade at the edges while there's more to scroll
-        if (scroll > 0.5f) g.fillGradient(cx - 2, cy, cx + cw + 2, cy + 8, 0x700C1322, 0x000C1322);
-        if (scroll < maxScroll() - 0.5f) g.fillGradient(cx - 2, cy + ch - 8, cx + cw + 2, cy + ch, 0x000C1322, 0x700C1322);
+        if (scroll > 0.5f) g.fillGradient(cx - 2, cy, cx + cw + 2, cy + 8, 0x70000000 | Ui.FADE, Ui.FADE);
+        if (scroll < maxScroll() - 0.5f) g.fillGradient(cx - 2, cy + ch - 8, cx + cw + 2, cy + ch, Ui.FADE, 0x70000000 | Ui.FADE);
         if (maxScroll() > 0) {
             int barH = Math.max(16, ch * ch / contentH), barY = cy + (int) ((ch - barH) * (scroll / maxScroll()));
             Ui.round(g, px + pw - 7, cy, 3, ch, 0x30FFFFFF);
@@ -262,7 +313,7 @@ public final class WingSettingsScreen extends PanelScreen {
         int titleY;
         if (!compact) {
             // Live preview: the wing item in your current wing colours (animates for Rainbow and Shimmer).
-            Ui.glass(g, x, py + 8, w, 56, 0x40060B16, Ui.LINE);
+            Ui.glass(g, x, py + 8, w, 56, Ui.FIELD, Ui.LINE);
             updatePreview();
             if (preview != null) g.blit(RenderPipelines.GUI_TEXTURED, PREVIEW_ID, px + sw / 2 - 24, py + 12, 0, 0, 48, 48, 16, 16, 16, 16);
             titleY = py + 70;
@@ -285,7 +336,9 @@ public final class WingSettingsScreen extends PanelScreen {
         boolean hov = Ui.in(mx, my, x, by, w, 20);
         Ui.glass(g, x, by, w, 20, hov ? Ui.CARD_HOVER : Ui.CARD, Ui.LINE);
         g.text(this.font, "Wings", x + 7, by + 6, Ui.TEXT, false);
-        Ui.toggle(g, x + w - 27, by + 4, c.enabled);
+        if (wingsKnob < 0) wingsKnob = c.enabled ? 1 : 0;
+        wingsKnob = Ui.approach(wingsKnob, c.enabled ? 1 : 0, frameDt, 18f);
+        Ui.toggle(g, x + w - 27, by + 4, wingsKnob);
         Ui.button(g, this.font, "Done", x, py + ph - 26, w, 18, Ui.in(mx, my, x, py + ph - 26, w, 18), true);
     }
 
@@ -348,6 +401,7 @@ public final class WingSettingsScreen extends PanelScreen {
             if (Ui.in(mx, my, x, y, w, NAV_H)) {
                 if (page != p) {
                     page = p; scroll = scrollTarget = 0; status = null; resetArmed = false; armedDelete = null;
+                    pageAnim = 0f;                                   // the new page slides in
                     Ui.page();
                     relayout();
                 }
@@ -368,6 +422,7 @@ public final class WingSettingsScreen extends PanelScreen {
                 if (c.hoverable && c.hit(mx, my)) {
                     c.click(mx, my);
                     if (c instanceof Slider sl) dragging = sl;
+                    if (relayoutAfterClick) { relayoutAfterClick = false; refresh(); }   // e.g. the Size changed
                     return;
                 }
             }
@@ -420,7 +475,7 @@ public final class WingSettingsScreen extends PanelScreen {
         final int x, y, w, h;
         boolean hoverable = true;
         Control(int x, int y, int w, int h) { this.x = x; this.y = y; this.w = w; this.h = h; }
-        int sx() { return cx + x; }
+        int sx() { return cx + x + Math.round((1 - Ui.ease(pageAnim)) * 18); }    // slides in from the right on a page change
         int sy() { return cy + y - Math.round(scroll); }
         boolean hit(double mx, double my) { return Ui.in(mx, my, sx(), sy(), w, h); }
         abstract void draw(GuiGraphicsExtractor g, boolean hover);
@@ -443,8 +498,11 @@ public final class WingSettingsScreen extends PanelScreen {
             Ui.glass(g, sx(), sy(), w, h, hover ? Ui.CARD_HOVER : Ui.CARD, Ui.LINE);
             g.text(font, label, sx() + 8, sy() + 5, Ui.TEXT, false);
             g.text(font, Ui.fit(font, sub, w - 48), sx() + 8, sy() + 15, Ui.MUTED, false);
-            Ui.toggle(g, sx() + w - 30, sy() + 8, get.get());
+            if (knob < 0) knob = get.get() ? 1 : 0;
+            knob = Ui.approach(knob, get.get() ? 1 : 0, frameDt, 18f);
+            Ui.toggle(g, sx() + w - 30, sy() + 8, knob);
         }
+        float knob = -1;
         @Override void click(double mx, double my) {
             set.accept(!get.get());
             WingConfig.get().save();
@@ -516,9 +574,9 @@ public final class WingSettingsScreen extends PanelScreen {
         @Override void draw(GuiGraphicsExtractor g, boolean hover) {
             WingConfig c = WingConfig.get();
             boolean sel = p.id().equals(c.colorPreset);
-            Ui.glass(g, sx(), sy(), w, h, sel ? 0x704C82BA : (hover ? Ui.CARD_HOVER : Ui.CARD), sel ? Ui.ACCENT : (hover ? Ui.ACCENT_DIM : Ui.LINE));
+            Ui.glass(g, sx(), sy(), w, h, sel ? Ui.SELECTED : (hover ? Ui.CARD_HOVER : Ui.CARD), sel ? Ui.ACCENT : (hover ? Ui.ACCENT_DIM : Ui.LINE));
             String name = Ui.fit(font, presetName(p), w - 10);
-            g.text(font, name, sx() + w / 2 - font.width(name) / 2, sy() + 5, sel ? Ui.TEXT : 0xFFD2DCEE, false);
+            g.text(font, name, sx() + w / 2 - font.width(name) / 2, sy() + 5, sel ? Ui.TEXT : 0xFFE0E4EA, false);
             String real = c.colorPreset;
             c.colorPreset = p.id();
             WingColors.Ramp r = new WingColors.Ramp();
@@ -571,6 +629,28 @@ public final class WingSettingsScreen extends PanelScreen {
         @Override void click(double mx, double my) { Ui.click(); run.run(); }
     }
 
+    /** A UI colour choice on the Looks page: a dot of the colour and its name. */
+    private final class AccentCard extends Control {
+        final String id, name;
+        AccentCard(String id, String name, int x, int y, int w) { super(x, y, w, 20); this.id = id; this.name = name; }
+        @Override void draw(GuiGraphicsExtractor g, boolean hover) {
+            boolean sel = id.equals(WingConfig.get().uiAccent);
+            Ui.glass(g, sx(), sy(), w, h, sel ? Ui.SELECTED : (hover ? Ui.CARD_HOVER : Ui.CARD), sel ? Ui.ACCENT : (hover ? Ui.ACCENT_DIM : Ui.LINE));
+            int col = uiColour(id);
+            Ui.round(g, sx() + 5, sy() + 5, 10, 10, 0xFF000000);
+            Ui.round(g, sx() + 6, sy() + 6, 8, 8, 0xFF000000 | col);
+            g.text(font, Ui.fit(font, name, w - 26), sx() + 20, sy() + 6, sel ? Ui.TEXT : 0xFFE0E4EA, false);
+        }
+        @Override void click(double mx, double my) {
+            WingConfig c = WingConfig.get();
+            if (id.equals(c.uiAccent)) return;
+            c.uiAccent = id;
+            c.save();
+            applyWingLook();
+            Ui.click();
+        }
+    }
+
     /** The look-name text field: click it, type, press Enter or Save. */
     private final class NameField extends Control {
         NameField(int y, int w) { super(0, y, w, 19); }
@@ -581,7 +661,7 @@ public final class WingSettingsScreen extends PanelScreen {
             String shown = empty ? "Name, e.g. Frost" : nameText;
             // keep the end of long names visible
             while (!empty && shown.length() > 1 && font.width(shown) > w - 14) shown = shown.substring(1);
-            g.text(font, shown, sx() + 6, sy() + 6, empty ? 0xFF6F7C96 : Ui.TEXT, false);
+            g.text(font, shown, sx() + 6, sy() + 6, empty ? Ui.MUTED : Ui.TEXT, false);
             if (nameFocused && (System.currentTimeMillis() / 500) % 2 == 0) {
                 int cxp = sx() + 6 + (empty ? 0 : font.width(shown)) + 1;
                 g.fill(cxp, sy() + 4, cxp + 1, sy() + h - 4, Ui.ACCENT);
@@ -596,9 +676,9 @@ public final class WingSettingsScreen extends PanelScreen {
         @Override void draw(GuiGraphicsExtractor g, boolean hover) {
             String cur = WingConfig.get().wingSkin == null ? "" : WingConfig.get().wingSkin;
             boolean sel = cur.equals(file);
-            Ui.glass(g, sx(), sy(), w, h, sel ? 0x704C82BA : (hover ? Ui.CARD_HOVER : Ui.CARD), sel ? Ui.ACCENT : Ui.LINE);
+            Ui.glass(g, sx(), sy(), w, h, sel ? Ui.SELECTED : (hover ? Ui.CARD_HOVER : Ui.CARD), sel ? Ui.ACCENT : Ui.LINE);
             String name = file.isEmpty() ? "Off (your normal skin)" : (file.toLowerCase(java.util.Locale.ROOT).endsWith(".png") ? file.substring(0, file.length() - 4) : file);
-            g.text(font, Ui.fit(font, name, w - 20), sx() + 9, sy() + 6, sel ? Ui.TEXT : 0xFFD2DCEE, false);
+            g.text(font, Ui.fit(font, name, w - 20), sx() + 9, sy() + 6, sel ? Ui.TEXT : 0xFFE0E4EA, false);
         }
         @Override void click(double mx, double my) {
             WingConfig c = WingConfig.get();
