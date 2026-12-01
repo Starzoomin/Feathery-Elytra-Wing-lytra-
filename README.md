@@ -74,7 +74,7 @@ Wear a **different skin while your wings are out**. Your normal skin comes back 
 ## Installation
 
 1. Install Fabric Loader for Minecraft 26.3.
-2. Download `Wing-Lytra-1.0.9.jar` from the [Releases page](../../releases/latest) (under **Assets**).
+2. Download `Wing-Lytra-1.0.10.jar` from the [Releases page](../../releases/latest) (under **Assets**).
 3. Put it and Fabric API in your `mods` folder.
 4. Start the game and put on an elytra.
 

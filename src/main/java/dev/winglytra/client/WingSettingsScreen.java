@@ -163,9 +163,19 @@ public final class WingSettingsScreen extends PanelScreen {
                 y += ((opts.size() + cols - 1) / cols) * 25 + 6;
                 y = header(y, "Style");
                 controls.add(new Segmented("Panels", Ui.STYLES, y, () -> c.uiStyle, v -> c.uiStyle = v)); y += 40;
+                controls.add(new Segmented("Behind the panel", Ui.BACKDROPS, y, () -> c.uiBackdrop, v -> c.uiBackdrop = v)); y += 40;
                 controls.add(new Segmented("Size", Ui.SIZES, y, () -> c.uiSize, v -> { c.uiSize = v; relayoutAfterClick = true; })); y += 46;
                 y = header(y, "Sound");
                 controls.add(new Toggle("Sounds", "Clicks, switches, slider ticks and chimes", y, () -> c.uiSounds, v -> c.uiSounds = v)); y += 32;
+                {
+                    int sw = 0;
+                    for (String[] s : Ui.SOUND_SETS) sw = Math.max(sw, this.font.width(s[1]) + 26);
+                    int scols = Math.max(1, Math.min(3, (cw + 5) / (sw + 5)));
+                    sw = (cw - (scols - 1) * 5) / scols;
+                    for (int i = 0; i < Ui.SOUND_SETS.length; i++)
+                        controls.add(new SoundCard(Ui.SOUND_SETS[i][0], Ui.SOUND_SETS[i][1], (i % scols) * (sw + 5), y + (i / scols) * 25, sw));
+                    y += ((Ui.SOUND_SETS.length + scols - 1) / scols) * 25 + 4;
+                }
                 controls.add(new Slider("Volume", 0f, 1f, y, () -> c.uiVolume, v -> c.uiVolume = v)); y += 40;
                 y = header(y, "Animations");
                 controls.add(new Toggle("Animations", "Smooth scrolling, sliding pages and switches", y, () -> c.uiAnimations, v -> c.uiAnimations = v)); y += 32;
@@ -257,11 +267,12 @@ public final class WingSettingsScreen extends PanelScreen {
 
     static void applyWingLook() {
         WingConfig c = WingConfig.get();
-        Ui.apply(uiColour(c.uiAccent), c.uiStyle, c.uiSounds, c.uiVolume, c.uiAnimations);
+        Ui.apply(uiColour(c.uiAccent), c.uiStyle, c.uiSounds, c.uiVolume, c.uiAnimations, c.uiSoundSet);
     }
 
     @Override protected void applyLook() { applyWingLook(); }
     @Override protected boolean smallUi() { return !"normal".equals(WingConfig.get().uiSize); }
+    @Override protected String backdrop() { return WingConfig.get().uiBackdrop; }
 
     private int maxScroll() { return Math.max(0, contentH - ch); }
 
@@ -725,6 +736,28 @@ public final class WingSettingsScreen extends PanelScreen {
                 armedDelete = null;
                 setStatus("Deleted \"" + look.name + "\"", 0xFFFFD29C);
             }
+        }
+    }
+
+    /** A sound set on the Looks page; picking one plays its chime so you hear it. */
+    private final class SoundCard extends Control {
+        final String id, name;
+        SoundCard(String id, String name, int x, int y, int w) { super(x, y, w, 20); this.id = id; this.name = name; }
+        @Override void draw(GuiGraphicsExtractor g, boolean hover) {
+            boolean sel = id.equals(WingConfig.get().uiSoundSet);
+            Ui.glass(g, sx(), sy(), w, h, sel ? Ui.SELECTED : (hover ? Ui.CARD_HOVER : Ui.CARD), sel ? Ui.ACCENT : (hover ? Ui.ACCENT_DIM : Ui.LINE));
+            int nx = sx() + 6, ny = sy() + 5, nc = sel ? Ui.ACCENT : Ui.MUTED;   // a little note glyph
+            g.fill(nx + 5, ny, nx + 6, ny + 8, nc);
+            g.fill(nx + 6, ny, nx + 9, ny + 2, nc);
+            g.fill(nx + 2, ny + 6, nx + 6, ny + 10, nc);
+            g.text(font, Ui.fit(font, name, w - 24), sx() + 18, sy() + 6, sel ? Ui.TEXT : 0xFFE0E4EA, false);
+        }
+        @Override void click(double mx, double my) {
+            WingConfig c = WingConfig.get();
+            c.uiSoundSet = id;
+            c.save();
+            applyWingLook();
+            Ui.chime();                                     // preview
         }
     }
 

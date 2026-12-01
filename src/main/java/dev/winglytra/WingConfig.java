@@ -64,9 +64,13 @@ public final class WingConfig {
     public String uiAccent = "frost";
     /** glass (see-through), solid or clear (very see-through). */
     public String uiStyle = "glass";
+    /** Behind the panel: clear (the game shows through), dim, or blur. */
+    public String uiBackdrop = "clear";
     /** small (one GUI step smaller) or normal. */
     public String uiSize = "small";
     public boolean uiSounds = true;
+    /** Sound set: crystal, frost, bubbly, pling, soft or classic. */
+    public String uiSoundSet = "crystal";
     public float uiVolume = 1.0f;
     /** Smooth scrolling, sliding pages and switches. */
     public boolean uiAnimations = true;

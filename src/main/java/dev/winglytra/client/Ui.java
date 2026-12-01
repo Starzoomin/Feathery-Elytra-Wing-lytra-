@@ -33,6 +33,7 @@ final class Ui {
             {"lavender", "Lavender", "B9A0F2"}, {"coral", "Coral", "F59A7A"}, {"mono", "Mono", "D6DCE6"}};
     static final String[] STYLES = {"glass", "solid", "clear"};
     static final String[] SIZES = {"small", "normal"};
+    static final String[] BACKDROPS = {"clear", "dim", "blur"};
 
     static int accentOf(String id) {
         for (String[] a : ACCENTS) if (a[0].equals(id)) return Integer.parseInt(a[2], 16);
@@ -42,13 +43,13 @@ final class Ui {
     private static int hsb(float h, float s, float b) { return Color.HSBtoRGB(h, Math.max(0, Math.min(1, s)), Math.max(0, Math.min(1, b))) & 0xFFFFFF; }
 
     /** Derives the whole palette from one colour (0xRRGGBB) and a style (glass / solid / clear). */
-    static void apply(int accent, String style, boolean sounds, float volume, boolean animations) {
-        Ui.sounds = sounds; Ui.volume = volume; Ui.animations = animations;
+    static void apply(int accent, String style, boolean sounds, float volume, boolean animations, String soundSet) {
+        Ui.sounds = sounds; Ui.volume = volume; Ui.animations = animations; Ui.soundSet = soundSet == null ? "crystal" : soundSet;
         float[] c = Color.RGBtoHSB((accent >> 16) & 255, (accent >> 8) & 255, accent & 255, null);
         float h = c[0], s = c[1], ts = Math.min(s, 0.6f);
         boolean solid = "solid".equals(style), clear = "clear".equals(style);
-        int aPanel = solid ? 0xF4 : clear ? 0x70 : 0xB8, aSide = solid ? 0xFF : clear ? 0x40 : 0x70;
-        int aCard = solid ? 0xFF : clear ? 0x3A : 0x52, aHover = solid ? 0xFF : clear ? 0x62 : 0x80, aField = solid ? 0xFF : clear ? 0x60 : 0x80;
+        int aPanel = solid ? 0xF4 : clear ? 0x48 : 0x8C, aSide = solid ? 0xFF : clear ? 0x26 : 0x50;
+        int aCard = solid ? 0xFF : clear ? 0x30 : 0x48, aHover = solid ? 0xFF : clear ? 0x58 : 0x72, aField = solid ? 0xFF : clear ? 0x50 : 0x70;
         PANEL = aPanel << 24 | hsb(h, ts * 0.55f, 0.12f);
         SIDEBAR = aSide << 24 | hsb(h, ts * 0.6f, solid ? 0.09f : 0.05f);
         CARD = aCard << 24 | hsb(h, ts * 0.5f, solid ? 0.19f : 0.24f);
@@ -66,7 +67,7 @@ final class Ui {
         ON_ACCENT = lum > 0.55f ? 0xFF000000 | hsb(h, 0.5f, 0.1f) : 0xFFFFFFFF;
     }
 
-    static { apply(0x8EC6F0, "glass", true, 1f, true); }
+    static { apply(0x8EC6F0, "glass", true, 1f, true, "crystal"); }
 
     // ---------------------------------------------------------------- shapes
 
@@ -163,14 +164,87 @@ final class Ui {
 
     // ---------------------------------------------------------------- sounds
 
+    /** Sound sets on the Looks page: {id, name}. */
+    static final String[][] SOUND_SETS = {
+            {"crystal", "Crystal"}, {"frost", "Frost"}, {"bubbly", "Bubbly"}, {"pling", "Pling"}, {"soft", "Soft"}, {"classic", "Classic"}};
+    static String soundSet = "crystal";
+
     private static void play(SoundEvent e, float pitch, float vol) {
         if (!sounds || volume <= 0.01f) return;
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, pitch, vol * volume));
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, pitch, Math.min(1f, vol * volume)));
     }
 
-    static void click() { play(SoundEvents.UI_BUTTON_CLICK.value(), 1.0f, 0.45f); }
-    static void page() { play(SoundEvents.UI_BUTTON_CLICK.value(), 1.35f, 0.35f); }
-    static void toggleSound(boolean on) { play(SoundEvents.UI_BUTTON_CLICK.value(), on ? 1.3f : 0.8f, 0.45f); }
-    static void tick() { play(SoundEvents.NOTE_BLOCK_HAT.value(), 1.9f, 0.18f); }
-    static void chime() { play(SoundEvents.AMETHYST_BLOCK_CHIME, 1.3f, 0.7f); }
+    private static SoundEvent btn() { return SoundEvents.UI_BUTTON_CLICK.value(); }
+
+    /** What each set plays: kind = click, page, on, off, tick or chime. */
+    private static void sound(String kind) {
+        switch (soundSet) {
+            case "frost" -> {
+                switch (kind) {
+                    case "click" -> play(SoundEvents.GLASS_HIT, 1.7f, 1f);
+                    case "page" -> play(SoundEvents.POWDER_SNOW_STEP, 1.3f, 1f);
+                    case "on" -> play(SoundEvents.GLASS_HIT, 2.0f, 1f);
+                    case "off" -> play(SoundEvents.GLASS_HIT, 1.25f, 1f);
+                    case "tick" -> play(SoundEvents.GLASS_HIT, 2.0f, 0.55f);
+                    default -> play(SoundEvents.AMETHYST_BLOCK_CHIME, 1.9f, 1f);
+                }
+            }
+            case "bubbly" -> {
+                switch (kind) {
+                    case "click" -> play(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, 1.3f, 1f);
+                    case "page" -> play(SoundEvents.ITEM_PICKUP, 1.5f, 0.8f);
+                    case "on" -> play(SoundEvents.ITEM_PICKUP, 1.8f, 0.8f);
+                    case "off" -> play(SoundEvents.ITEM_PICKUP, 1.1f, 0.8f);
+                    case "tick" -> play(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, 1.9f, 0.6f);
+                    default -> play(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.1f, 0.8f);
+                }
+            }
+            case "pling" -> {
+                switch (kind) {
+                    case "click" -> play(SoundEvents.NOTE_BLOCK_PLING.value(), 1.4f, 0.9f);
+                    case "page" -> play(SoundEvents.NOTE_BLOCK_BELL.value(), 1.2f, 0.9f);
+                    case "on" -> play(SoundEvents.NOTE_BLOCK_PLING.value(), 1.8f, 0.9f);
+                    case "off" -> play(SoundEvents.NOTE_BLOCK_PLING.value(), 1.0f, 0.9f);
+                    case "tick" -> play(SoundEvents.NOTE_BLOCK_HAT.value(), 1.7f, 0.6f);
+                    default -> play(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.4f, 1f);
+                }
+            }
+            case "soft" -> {
+                switch (kind) {
+                    case "click" -> play(SoundEvents.WOODEN_BUTTON_CLICK_ON, 1.3f, 1f);
+                    case "page" -> play(SoundEvents.BOOK_PAGE_TURN, 1.1f, 1f);
+                    case "on" -> play(SoundEvents.WOODEN_BUTTON_CLICK_ON, 1.5f, 1f);
+                    case "off" -> play(SoundEvents.WOODEN_BUTTON_CLICK_ON, 1.0f, 1f);
+                    case "tick" -> play(SoundEvents.NOTE_BLOCK_HAT.value(), 1.5f, 0.5f);
+                    default -> play(SoundEvents.NOTE_BLOCK_XYLOPHONE.value(), 1.3f, 1f);
+                }
+            }
+            case "classic" -> {
+                switch (kind) {
+                    case "click" -> play(btn(), 1.0f, 1f);
+                    case "page" -> play(btn(), 1.3f, 0.9f);
+                    case "on" -> play(btn(), 1.3f, 1f);
+                    case "off" -> play(btn(), 0.8f, 1f);
+                    case "tick" -> play(SoundEvents.NOTE_BLOCK_HAT.value(), 1.9f, 0.6f);
+                    default -> play(SoundEvents.NOTE_BLOCK_BELL.value(), 1.5f, 0.9f);
+                }
+            }
+            default -> {                                     // crystal
+                switch (kind) {
+                    case "click" -> play(SoundEvents.AMETHYST_BLOCK_HIT, 1.5f, 1f);
+                    case "page" -> play(SoundEvents.AMETHYST_CLUSTER_HIT, 1.4f, 1f);
+                    case "on" -> play(SoundEvents.AMETHYST_BLOCK_CHIME, 1.8f, 1f);
+                    case "off" -> play(SoundEvents.AMETHYST_BLOCK_CHIME, 1.1f, 1f);
+                    case "tick" -> play(SoundEvents.SMALL_AMETHYST_BUD_PLACE, 1.9f, 0.7f);
+                    default -> play(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.3f, 1f);
+                }
+            }
+        }
+    }
+
+    static void click() { sound("click"); }
+    static void page() { sound("page"); }
+    static void toggleSound(boolean on) { sound(on ? "on" : "off"); }
+    static void tick() { sound("tick"); }
+    static void chime() { sound("chime"); }
 }

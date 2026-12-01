@@ -44,6 +44,16 @@ abstract class PanelScreen extends Screen {
         this.init();
     }
 
+    /** "Behind the panel": clear (the game shows through), dim, or blur (Minecraft's usual menu background). */
+    protected String backdrop() { return "blur"; }
+
+    @Override
+    public void extractBackground(net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float pt) {
+        String b = backdrop();
+        if (this.minecraft.level == null || "blur".equals(b)) { super.extractBackground(g, mx, my, pt); return; }   // title screen: keep the panorama
+        if ("dim".equals(b)) g.fill(0, 0, this.width, this.height, 0x66000000);
+    }
+
     /** Size setting: true = draw one GUI step smaller. */
     protected boolean smallUi() { return true; }
     /** Called every frame before drawing: hand the Looks settings (colour, style, sounds ...) to {@link Ui#apply}. */

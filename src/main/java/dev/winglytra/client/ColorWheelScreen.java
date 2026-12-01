@@ -86,6 +86,7 @@ public final class ColorWheelScreen extends PanelScreen {
 
     @Override protected void applyLook() { WingSettingsScreen.applyWingLook(); }
     @Override protected boolean smallUi() { return !"normal".equals(WingConfig.get().uiSize); }
+    @Override protected String backdrop() { return WingConfig.get().uiBackdrop; }
 
     // ---------------------------------------------------------------- layout
 
