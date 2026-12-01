@@ -94,21 +94,18 @@ public final class ColorWheelScreen extends Screen {
         barY = wheelY;
         rightX = barX + 12 + 16;
 
-        // Tabs for the three colours
-        int tabW = 0;                                     // wide enough for "[ Main ]" in whatever font is loaded
-        for (Part p : Part.values()) tabW = Math.max(tabW, this.font.width("[ " + p.label + " ]") + 16);
-        tabW = Math.max(60, tabW);
-        int tabsX = this.width / 2 - (tabW * 3 + 8) / 2;
-        for (Part p : Part.values()) {
-            int i = p.ordinal();
-            Button b = Button.builder(Component.literal(p == part ? "[ " + p.label + " ]" : p.label), btn -> {
-                WingConfig.get().save();
-                part = p;
-                loadPart();
-                rebuild();
-            }).bounds(tabsX + i * (tabW + 4), wheelY - 30, tabW, 20).build();
-            addRenderableWidget(b);
-        }
+        // Panel around everything, in the same style as the settings screen
+        panelX = wheelX - 16;
+        panelY = wheelY - 54;
+        panelW = total + 32;
+        panelH = SIZE + 54 + 52;
+
+        // Segmented tabs for the three colours (drawn and clicked by this screen)
+        tabW = 0;                                         // wide enough for the labels in whatever font is loaded
+        for (Part p : Part.values()) tabW = Math.max(tabW, this.font.width(p.label) + 20);
+        tabW = Math.max(56, tabW);
+        tabsX = panelX + panelW - 12 - (tabW * 3 + 6);
+        tabsY = panelY + 10;
 
         hexBox = new EditBox(this.font, rightX, wheelY + 58, 90, 20, Component.literal("Hex colour"));
         hexBox.setMaxLength(7);
@@ -122,15 +119,22 @@ public final class ColorWheelScreen extends Screen {
             WingConfig.get().save();
         });
         addRenderableWidget(hexBox);
+    }
 
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
-                .bounds(rightX, wheelY + SIZE - 44, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> {
-            WingConfig c = WingConfig.get();
-            c.customRoot = origRoot; c.customMain = origMain; c.customTip = origTip; c.colorPreset = origPreset;
-            c.save();
-            onClose();
-        }).bounds(rightX, wheelY + SIZE - 20, 150, 20).build());
+    private int panelX, panelY, panelW, panelH, tabW, tabsX, tabsY;
+
+    private void cancel() {
+        WingConfig c = WingConfig.get();
+        c.customRoot = origRoot; c.customMain = origMain; c.customTip = origTip; c.colorPreset = origPreset;
+        c.save();
+        onClose();
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) {
+        super.extractBackground(g, mx, my, pt);
+        g.fill(0, 0, this.width, this.height, Ui.SHADE);
+        Ui.box(g, panelX - 1, panelY - 1, panelW + 2, panelH + 2, Ui.PANEL, 0xFF2A3A5C);
     }
 
     private void rebuild() { this.clearWidgets(); this.init(); }
@@ -189,6 +193,16 @@ public final class ColorWheelScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
         if (e.button() == 0 && onWheel(e.x(), e.y())) { drag = Drag.WHEEL; pickWheel(e.x(), e.y()); return true; }
         if (e.button() == 0 && onBar(e.x(), e.y())) { drag = Drag.BAR; pickBar(e.y()); return true; }
+        if (e.button() == 0) {
+            for (Part p : Part.values()) {
+                if (Ui.in(e.x(), e.y(), tabsX + p.ordinal() * (tabW + 3), tabsY, tabW, 16)) {
+                    if (p != part) { WingConfig.get().save(); part = p; loadPart(); rebuild(); }
+                    return true;
+                }
+            }
+            if (Ui.in(e.x(), e.y(), rightX, wheelY + SIZE - 44, 150, 20)) { onClose(); return true; }
+            if (Ui.in(e.x(), e.y(), rightX, wheelY + SIZE - 20, 150, 20)) { cancel(); return true; }
+        }
         return super.mouseClicked(e, doubleClick);
     }
 
@@ -212,7 +226,17 @@ public final class ColorWheelScreen extends Screen {
         super.extractRenderState(g, mouseX, mouseY, partialTick);
         ensureWheel();
         String title = part.label + " colour";
-        g.text(this.font, title, this.width / 2 - this.font.width(title) / 2, wheelY - 46, 0xFFE4DCFF);
+        g.text(this.font, title, panelX + 14, panelY + 14, Ui.TEXT, false);
+
+        // Tabs, Done and Cancel in the panel's own style
+        for (Part p : Part.values()) {
+            int tx = tabsX + p.ordinal() * (tabW + 3);
+            boolean sel = p == part, hov = Ui.in(mouseX, mouseY, tx, tabsY, tabW, 16);
+            Ui.round(g, tx, tabsY, tabW, 16, sel ? Ui.ACCENT : (hov ? Ui.CARD_HOVER : Ui.CARD));
+            g.text(this.font, p.label, tx + tabW / 2 - this.font.width(p.label) / 2, tabsY + 4, sel ? 0xFF0A1424 : Ui.TEXT, false);
+        }
+        Ui.button(g, this.font, "Done", rightX, wheelY + SIZE - 44, 150, 20, Ui.in(mouseX, mouseY, rightX, wheelY + SIZE - 44, 150, 20), true);
+        Ui.button(g, this.font, "Cancel", rightX, wheelY + SIZE - 20, 150, 20, Ui.in(mouseX, mouseY, rightX, wheelY + SIZE - 20, 150, 20), false);
 
         // Wheel, and a ring marker where the colour sits on it
         g.blit(RenderPipelines.GUI_TEXTURED, WHEEL_ID, wheelX, wheelY, 0, 0, SIZE, SIZE, TEX, TEX, TEX, TEX);
@@ -232,11 +256,11 @@ public final class ColorWheelScreen extends Screen {
 
         // Preview: what it was when you opened this, and what it is now
         int was = WingColors.parse(switch (part) { case ROOT -> origRoot; case MAIN -> origMain; case TIP -> origTip; }, fallback(part));
-        g.text(this.font, "Before", rightX, wheelY, 0xFFB8B0D8);
-        g.text(this.font, "Now", rightX + 76, wheelY, 0xFFB8B0D8);
+        g.text(this.font, "Before", rightX, wheelY, Ui.MUTED);
+        g.text(this.font, "Now", rightX + 76, wheelY, Ui.MUTED);
         swatch(g, rightX, wheelY + 12, 70, 20, was);
         swatch(g, rightX + 76, wheelY + 12, 74, 20, color());
-        g.text(this.font, "Hex", rightX + 96, wheelY + 64, 0xFFB8B0D8);
+        g.text(this.font, "Hex", rightX + 96, wheelY + 64, Ui.MUTED);
 
         // The whole feather ramp as the wings will show it (quill -> body -> tip)
         WingColors.Ramp ramp = new WingColors.Ramp();
@@ -244,8 +268,8 @@ public final class ColorWheelScreen extends Screen {
         int fx = wheelX, fy = wheelY + SIZE + 14, fw = rightX + 150 - wheelX;
         for (int i = 0; i < fw; i++) g.fill(fx + i, fy, fx + i + 1, fy + 6, ramp.at(i / (float) (fw - 1)));
         g.outline(fx - 1, fy - 1, fw + 2, 8, 0xFF000000);
-        String hint = "Editing " + part.hint + ". Drag on the wheel and the bar.";
-        g.text(this.font, hint, this.width / 2 - this.font.width(hint) / 2, fy + 14, 0xFF9C93C0);
+        String hint = Ui.fit(this.font, "Editing " + part.hint + ". Drag on the wheel and the bar.", panelW - 24);
+        g.text(this.font, hint, this.width / 2 - this.font.width(hint) / 2, fy + 14, Ui.MUTED, false);
     }
 
     private static void swatch(GuiGraphicsExtractor g, int x, int y, int w, int h, int rgb) {
