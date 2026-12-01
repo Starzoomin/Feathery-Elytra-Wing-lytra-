@@ -11,8 +11,8 @@ public final class WingLytraClient implements ClientModInitializer {
         // Only glide where our code also runs on the server: singleplayer, or the LAN world you host.
         WingLytra.clientFlightAllowed = () -> Minecraft.getInstance().hasSingleplayerServer();
         WingLytra.clientClaimOwner = WingLytraClient::claimOwnerIfUnset;
-        // "Match Zoom theme" wing colours follow whichever Zoom Themes theme is on.
-        WingColors.themeSource = dev.winglytra.client.ZoomThemeLink::theme;
+        // "Match Frost Themes" wing colours follow whichever Frost Themes theme is on.
+        WingColors.themeSource = dev.winglytra.client.FrostThemeLink::theme;
     }
 
     /** First launch: lock the wings to the account that is playing. */

@@ -10,13 +10,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Tells the "Match Zoom theme" wing colours which Zoom Themes theme is on, by reading Zoom Themes' own config file
- * (config/zoom-themes.json, field "theme"). No code dependency on Zoom Themes: if it isn't installed, or is set to
+ * Tells the "Match Frost Themes" wing colours which Frost Themes theme is on, by reading Frost Themes' own config file
+ * (config/frost-themes.json, field "theme"; zoom-themes.json from before the rename is used only when the new file
+ * doesn't exist yet). No code dependency on Frost Themes: if it isn't installed, or is set to
  * Off, this returns null and the wings fall back to soft silver. The file is re-read at most once a second, and only
  * when it changed, so switching themes re-colours the wings within a second.
  */
-public final class ZoomThemeLink {
-    private ZoomThemeLink() {}
+public final class FrostThemeLink {
+    private FrostThemeLink() {}
 
     private static long checkedAt, fileTime = -1;
     private static String theme;
@@ -25,7 +26,9 @@ public final class ZoomThemeLink {
         long now = System.currentTimeMillis();
         if (now - checkedAt < 1000) return theme;
         checkedAt = now;
-        Path p = FabricLoader.getInstance().getConfigDir().resolve("zoom-themes.json");
+        Path dir = FabricLoader.getInstance().getConfigDir();
+        Path p = dir.resolve("frost-themes.json");
+        if (!Files.exists(p)) p = dir.resolve("zoom-themes.json");
         try {
             if (!Files.exists(p)) { theme = null; fileTime = -1; return null; }
             long t = Files.getLastModifiedTime(p).toMillis();

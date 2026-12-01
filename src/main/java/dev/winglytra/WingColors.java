@@ -32,15 +32,15 @@ public final class WingColors {
             new Preset("blood",     "Crimson",       Texture.TINT,     0x4A0008, 0xC81E32, 0xFF9AA2),
             new Preset("phoenix",   "Phoenix",       Texture.TINT,     0xB31A00, 0xFFA21F, 0xFFF3A8),
             new Preset("ocean",     "Ocean",         Texture.TINT,     0x003A5C, 0x1FB5C9, 0xC8FFF6),
-            new Preset("theme",     "Match Zoom theme", Texture.TINT, 0, 0, 0),
+            new Preset("theme",     "Match Frost Themes", Texture.TINT, 0, 0, 0),
             new Preset("rainbow",   "Rainbow (animated)", Texture.TINT, 0, 0, 0),
             new Preset("custom",    "Custom",        Texture.TINT,     0, 0, 0),
     };
 
-    // ---------------------------------------------------------------- "Match Zoom theme"
+    // ---------------------------------------------------------------- "Match Frost Themes"
 
     /**
-     * Wing colours for every Zoom Themes theme: {root, main, tip}, taken from that theme's own colour ramp
+     * Wing colours for every Frost Themes theme: {root, main, tip}, taken from that theme's own colour ramp
      * (4th, 6th and 8th of its 8 colours), so the wings sit in the same palette as the UI.
      */
     public static final java.util.Map<String, int[]> THEME_COLORS = java.util.Map.ofEntries(
@@ -66,10 +66,10 @@ public final class WingColors {
             java.util.Map.entry("amethyst",  new int[]{0x46226A, 0x8C50C0, 0xF2E2FF}),
             java.util.Map.entry("enchanted", new int[]{0x441C66, 0x8E46C6, 0xFBE6FF}));
 
-    /** Used when Zoom Themes is off or not installed: soft silver. */
+    /** Used when Frost Themes is off or not installed: soft silver. */
     static final int[] NO_THEME = {0x5A5A6E, 0xD8D8E4, 0xFFFFFF};
 
-    /** Which Zoom theme is on right now (an id like "frost"), or null. Set by the client; stays null offline. */
+    /** Which Frost Themes theme is on right now (an id like "frost"), or null. Set by the client; stays null offline. */
     public static java.util.function.Supplier<String> themeSource = () -> null;
 
     public static String themeName(String id) {

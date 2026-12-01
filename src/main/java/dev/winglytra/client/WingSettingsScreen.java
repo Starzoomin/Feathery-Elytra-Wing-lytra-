@@ -238,7 +238,7 @@ public final class WingSettingsScreen extends Screen {
 
     private static Component presetLabel() {
         WingColors.Preset p = WingColors.preset(WingConfig.get().colorPreset);
-        if (p.id().equals("theme")) return Component.literal("Zoom theme: " + WingColors.themeName(WingColors.themeSource.get()));
+        if (p.id().equals("theme")) return Component.literal("Theme: " + WingColors.themeName(WingColors.themeSource.get()));
         return Component.literal(p.name());
     }
 

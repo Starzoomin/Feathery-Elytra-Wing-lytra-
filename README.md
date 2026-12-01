@@ -37,7 +37,7 @@ Spring physics drive every joint, so the wings overshoot, settle and react inste
 
 ### Colours
 - **15 presets:** Silver, Charcoal, Galaxy, Amethyst, Celestial Gold, Frost, Ember, Rose, Emerald, Midnight, Crimson, Phoenix, Ocean, **Rainbow (animated)** and **Custom**.
-- **Match Zoom theme:** with [Zoom Themes](https://github.com/Starzoomin/Zoom-Themes) installed, the wings take the colours of whichever theme is on (navy and ice blue for Frost, red and orange for Fire, ...) and change when you switch themes.
+- **Match Frost Themes:** with [Frost Themes](https://github.com/Starzoomin/Frost-Themes) installed, the wings take the colours of whichever theme is on (navy and ice blue for Frost, red and orange for Fire, ...) and change when you switch themes.
 - Each feather fades from a dark quill to its main colour to a light tip.
 - **Custom colours:** pick the quill, body and tip colours on a **colour wheel** with a brightness bar, or type an exact hex code. Changes show on the wings right away.
 - **Shimmer:** a soft band of light that travels out along the wings.
@@ -74,7 +74,7 @@ Wear a **different skin while your wings are out**. Your normal skin comes back 
 ## Installation
 
 1. Install Fabric Loader for Minecraft 26.3.
-2. Download `Wing-Lytra-1.0.3.jar` from the [Releases page](../../releases/latest) (under **Assets**).
+2. Download `Wing-Lytra-1.0.4.jar` from the [Releases page](../../releases/latest) (under **Assets**).
 3. Put it and Fabric API in your `mods` folder.
 4. Start the game and put on an elytra.
 
