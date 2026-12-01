@@ -169,9 +169,21 @@ final class Ui {
             {"crystal", "Crystal"}, {"frost", "Frost"}, {"bubbly", "Bubbly"}, {"pling", "Pling"}, {"soft", "Soft"}, {"classic", "Classic"}};
     static String soundSet = "crystal";
 
+    /**
+     * Plays a UI sound on the Master channel. Minecraft caps one sound at 100%, so louder settings play the same
+     * sound (same variant) several times at once: 100% on the slider = 3 layers, 300% = 9 (capped at 8).
+     */
     private static void play(SoundEvent e, float pitch, float vol) {
-        if (!sounds || volume <= 0.01f) return;
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, pitch, Math.min(1f, vol * volume)));
+        float total = vol * volume * 3f;
+        if (!sounds || total <= 0.01f) return;
+        int copies = Math.min(8, (int) Math.ceil(total));
+        float each = Math.min(1f, total / copies);
+        long seed = System.nanoTime();
+        var manager = Minecraft.getInstance().getSoundManager();
+        for (int i = 0; i < copies; i++)
+            manager.play(new SimpleSoundInstance(e.location(), net.minecraft.sounds.SoundSource.MASTER, each, pitch,
+                    net.minecraft.util.RandomSource.create(seed), false, 0,
+                    net.minecraft.client.resources.sounds.SoundInstance.Attenuation.NONE, 0, 0, 0, true));
     }
 
     private static SoundEvent btn() { return SoundEvents.UI_BUTTON_CLICK.value(); }

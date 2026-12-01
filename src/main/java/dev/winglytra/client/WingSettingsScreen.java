@@ -176,7 +176,7 @@ public final class WingSettingsScreen extends PanelScreen {
                         controls.add(new SoundCard(Ui.SOUND_SETS[i][0], Ui.SOUND_SETS[i][1], (i % scols) * (sw + 5), y + (i / scols) * 25, sw));
                     y += ((Ui.SOUND_SETS.length + scols - 1) / scols) * 25 + 4;
                 }
-                controls.add(new Slider("Volume", 0f, 1f, y, () -> c.uiVolume, v -> c.uiVolume = v)); y += 40;
+                controls.add(new Slider("Volume", 0f, 3f, y, () -> c.uiVolume, v -> c.uiVolume = v)); y += 40;
                 y = header(y, "Animations");
                 controls.add(new Toggle("Animations", "Smooth scrolling, sliding pages and switches", y, () -> c.uiAnimations, v -> c.uiAnimations = v)); y += 32;
             }
