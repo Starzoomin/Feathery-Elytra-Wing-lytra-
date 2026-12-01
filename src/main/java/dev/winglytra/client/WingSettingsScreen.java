@@ -5,17 +5,13 @@ import dev.winglytra.WingColors;
 import dev.winglytra.WingConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -24,20 +20,20 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Wing-Lytra settings (Mod Menu -> Wing-Lytra). One floating panel: a sidebar with a live preview of your wings in
- * their current colours, the master switch and the pages; on the right, the page's own controls (switches, sliders,
- * segmented pickers, colour cards), drawn by this screen and scrollable when they don't fit. Every change saves and
+ * Wing-Lytra settings (Mod Menu -> Wing-Lytra). A frosted glass panel: a sidebar with a live preview of your wings in
+ * their current colours, the master switch and the pages; on the right the page's own controls (switches, sliders,
+ * segmented pickers, colour cards, a name field), with smooth scrolling and quiet UI sounds. Every change saves and
  * applies immediately.
  */
-public final class WingSettingsScreen extends Screen {
+public final class WingSettingsScreen extends PanelScreen {
     private enum Page {
-        COLOURS("Colours", Items.PAINTING, "Pick a preset, or fine-tune your own"),
-        SHAPE("Shape & motion", Items.FEATHER, "Size, feathers and how the wings move"),
-        SKIN("Skin", Items.PLAYER_HEAD, "Wear a different skin while your wings are out"),
-        LOOKS("Saved looks", Items.WRITABLE_BOOK, "Save your whole look and load it back");
+        COLOURS("Colours", Ui.ICON_COLOURS, "Pick a preset, or fine-tune your own"),
+        SHAPE("Shape & motion", Ui.ICON_FEATHER, "Size, feathers and how the wings move"),
+        SKIN("Skin", Ui.ICON_SKIN, "Wear a different skin while your wings are out"),
+        LOOKS("Saved looks", Ui.ICON_BOOK, "Save your whole look and load it back");
         final String label, hint;
-        final Item icon;
-        Page(String label, Item icon, String hint) { this.label = label; this.icon = icon; this.hint = hint; }
+        final String[] icon;
+        Page(String label, String[] icon, String hint) { this.label = label; this.icon = icon; this.hint = hint; }
     }
 
     /** Remembered across openings, so you land back on the page you were using. */
@@ -50,17 +46,19 @@ public final class WingSettingsScreen extends Screen {
 
     private final Screen parent;
     private int px, py, pw, ph, sw, cx, cy, cw, ch;
-    private boolean compact;                     // short window: no preview card in the sidebar
-    private int scroll, contentH;
+    private boolean compact;                        // short window: no preview card in the sidebar
+    private float scroll, scrollTarget;
+    private int contentH;
     private final List<Control> controls = new ArrayList<>();
-    private Control dragging;
-    private EditBox nameBox;
-    private Control nameAnchor;
+    private Slider dragging;
     private String status;
     private int statusColor;
     private boolean resetArmed;
     private String armedDelete;
     private int mouseX, mouseY;
+    // the look-name field
+    private String nameText = "";
+    private boolean nameFocused;
 
     public WingSettingsScreen(Screen parent) {
         super(Component.literal("Wing-Lytra"));
@@ -70,34 +68,31 @@ public final class WingSettingsScreen extends Screen {
     // ================================================================ layout
 
     @Override
-    protected void init() {
-        pw = Math.min(this.width - 16, 600);
-        ph = Math.min(this.height - 16, 340);
+    protected void layout() {
+        pw = Math.min(vw - 16, 520);
+        ph = Math.min(vh - 16, 300);
         int nav = 0;
         for (Page p : Page.values()) nav = Math.max(nav, this.font.width(p.label));
-        sw = Math.max(118, Math.min(180, nav + 46));
-        px = (this.width - pw) / 2;
-        py = (this.height - ph) / 2;
-        compact = ph < 260;
+        sw = Math.max(112, Math.min(170, nav + 40));
+        px = (vw - pw) / 2;
+        py = (vh - ph) / 2;
+        compact = ph < 250;
         cx = px + sw + 12;
-        cw = px + pw - 12 - cx;
+        cw = px + pw - 14 - cx;
         cy = py + 34;
         ch = py + ph - 10 - cy;
         build();
     }
 
-    /** Re-creates the page's controls (after a page change, a reset, loading a look, or coming back from the wheel). */
+    /** Rebuilds the page's controls (after a reset, loading a look, or coming back from the colour wheel). */
     void refresh() {
-        int keep = scroll;
-        this.clearWidgets();
-        this.init();
-        scroll = Math.min(keep, Math.max(0, contentH - ch));
+        float keep = scrollTarget;
+        relayout();
+        scrollTarget = scroll = Math.min(keep, Math.max(0, contentH - ch));
     }
 
     private void build() {
         controls.clear();
-        nameBox = null;
-        nameAnchor = null;
         WingConfig c = WingConfig.get();
         int y = 0;
         switch (page) {
@@ -108,63 +103,58 @@ public final class WingSettingsScreen extends Screen {
                     if (p.id().equals("custom")) continue;
                     cardW = Math.max(cardW, this.font.width(presetName(p)) + 14);
                 }
-                int cols = Math.max(1, Math.min(4, (cw + 6) / (Math.max(84, cardW) + 6)));
-                cardW = (cw - (cols - 1) * 6) / cols;
+                int cols = Math.max(1, Math.min(4, (cw + 5) / (Math.max(76, cardW) + 5)));
+                cardW = (cw - (cols - 1) * 5) / cols;
                 int i = 0;
                 for (WingColors.Preset p : WingColors.PRESETS) {
                     if (p.id().equals("custom")) continue;
-                    controls.add(new PresetCard(p, (i % cols) * (cardW + 6), y + (i / cols) * 40, cardW, 34));
+                    controls.add(new PresetCard(p, (i % cols) * (cardW + 5), y + (i / cols) * 33, cardW, 28));
                     i++;
                 }
-                y += ((i + cols - 1) / cols) * 40 + 6;
+                y += ((i + cols - 1) / cols) * 33 + 6;
                 y = header(y, "Your own colours");
-                int sw3 = (cw - 12) / 3;
-                controls.add(new Swatch(ColorWheelScreen.Part.ROOT, 0, y, sw3));
-                controls.add(new Swatch(ColorWheelScreen.Part.MAIN, sw3 + 6, y, sw3));
-                controls.add(new Swatch(ColorWheelScreen.Part.TIP, 2 * (sw3 + 6), y, cw - 2 * (sw3 + 6)));
-                y += 44;
+                int w3 = (cw - 10) / 3;
+                controls.add(new Swatch(ColorWheelScreen.Part.ROOT, 0, y, w3));
+                controls.add(new Swatch(ColorWheelScreen.Part.MAIN, w3 + 5, y, w3));
+                controls.add(new Swatch(ColorWheelScreen.Part.TIP, 2 * (w3 + 5), y, cw - 2 * (w3 + 5)));
+                y += 40;
                 controls.add(new Toggle("Shimmer", "A soft band of light along the wings", y, () -> c.shimmer, v -> c.shimmer = v));
-                y += 34;
+                y += 32;
             }
             case SHAPE -> {
                 y = header(y, "Shape");
-                controls.add(new Slider("Wing size", 0.75f, 1.5f, y, () -> c.wingSize, v -> c.wingSize = v)); y += 40;
-                controls.add(new Slider("Feather thickness", 0.5f, 2f, y, () -> c.featherThickness, v -> c.featherThickness = v)); y += 40;
-                controls.add(new Segmented("Idle pose", POSES, y, () -> c.idlePose, v -> c.idlePose = v)); y += 44;
-                controls.add(new Segmented("Feathers when folded", DENSITIES, y, () -> c.featherDensity, v -> c.featherDensity = v)); y += 50;
+                controls.add(new Slider("Wing size", 0.75f, 1.5f, y, () -> c.wingSize, v -> c.wingSize = v)); y += 36;
+                controls.add(new Slider("Feather thickness", 0.5f, 2f, y, () -> c.featherThickness, v -> c.featherThickness = v)); y += 36;
+                controls.add(new Segmented("Idle pose", POSES, y, () -> c.idlePose, v -> c.idlePose = v)); y += 40;
+                controls.add(new Segmented("Feathers when folded", DENSITIES, y, () -> c.featherDensity, v -> c.featherDensity = v)); y += 46;
                 y = header(y, "Motion");
-                controls.add(new Slider("Idle liveliness", 0f, 2f, y, () -> c.idleLiveliness, v -> c.idleLiveliness = v)); y += 40;
-                controls.add(new Slider("Flap strength", 0f, 2f, y, () -> c.flapStrength, v -> c.flapStrength = v)); y += 40;
+                controls.add(new Slider("Idle liveliness", 0f, 2f, y, () -> c.idleLiveliness, v -> c.idleLiveliness = v)); y += 36;
+                controls.add(new Slider("Flap strength", 0f, 2f, y, () -> c.flapStrength, v -> c.flapStrength = v)); y += 36;
             }
             case SKIN -> {
                 y = header(y, "Skin while flying");
                 List<String> files = SkinSwap.list();
-                controls.add(new SkinRow("", y)); y += 26;
-                for (String f : files) { controls.add(new SkinRow(f, y)); y += 26; }
+                controls.add(new SkinRow("", y)); y += 24;
+                for (String f : files) { controls.add(new SkinRow(f, y)); y += 24; }
                 if (files.isEmpty()) { controls.add(new Note("No skins yet: open the folder and drop a 64x64 skin PNG in it.", y, Ui.MUTED)); y += 16; }
                 int bw = this.font.width("Open skins folder") + 24;
-                controls.add(new Action(() -> "Open skins folder", 0, y, bw, false, SkinSwap::openFolder)); y += 30;
-                controls.add(new Segmented("Arms", ARMS, y, () -> c.wingSkinArms, v -> c.wingSkinArms = v)); y += 50;
+                controls.add(new Action(() -> "Open skins folder", 0, y, bw, false, SkinSwap::openFolder)); y += 28;
+                controls.add(new Segmented("Arms", ARMS, y, () -> c.wingSkinArms, v -> c.wingSkinArms = v)); y += 46;
                 y = header(y, "Cape");
                 controls.add(new Toggle("Hide cape with wings", "Your cape tucks away while the wings are out", y, () -> c.hideCapeWithWings, v -> c.hideCapeWithWings = v));
-                y += 34;
+                y += 32;
             }
             case LOOKS -> {
                 y = header(y, "Save this look");
                 int saveW = this.font.width("Save") + 26;
-                nameAnchor = new Control(0, y, cw - saveW - 6, 20) { @Override void draw(GuiGraphicsExtractor g, boolean hover) {} };
-                controls.add(nameAnchor);
+                controls.add(new NameField(y, cw - saveW - 5));
                 controls.add(new Action(() -> "Save", cw - saveW, y, saveW, true, this::saveLook));
-                nameBox = new EditBox(this.font, 0, 0, nameAnchor.w, 20, Component.literal("Look name"));
-                nameBox.setMaxLength(32);
-                nameBox.setHint(Component.literal("Name, e.g. Frost"));
-                addRenderableWidget(nameBox);
-                y += 26;
+                y += 24;
                 if (status != null) { controls.add(new Note(status, y, statusColor)); y += 14; }
                 y += 6;
                 y = header(y, "Your looks");
                 if (c.savedLooks.isEmpty()) { controls.add(new Note("Nothing saved yet.", y, Ui.MUTED)); y += 18; }
-                for (WingConfig.Look l : c.savedLooks) { controls.add(new LookRow(l, y)); y += 28; }
+                for (WingConfig.Look l : c.savedLooks) { controls.add(new LookRow(l, y)); y += 26; }
                 y += 8;
                 int rw = Math.max(this.font.width("Click again to reset"), this.font.width("Reset to default")) + 24;
                 controls.add(new Action(() -> resetArmed ? "Click again to reset" : "Reset to default", 0, y, rw, false, () -> {
@@ -172,8 +162,9 @@ public final class WingSettingsScreen extends Screen {
                     resetArmed = false;
                     WingConfig.get().resetLook();
                     WingConfig.get().save();
+                    Ui.chime();
                     setStatus("Back to the default look", Ui.GOOD);
-                })); y += 26;
+                })); y += 24;
             }
         }
         contentH = y;
@@ -181,7 +172,7 @@ public final class WingSettingsScreen extends Screen {
 
     private int header(int y, String text) {
         controls.add(new Note(text.toUpperCase(java.util.Locale.ROOT), y, Ui.ACCENT));
-        return y + 16;
+        return y + 15;
     }
 
     private void setStatus(String s, int color) {
@@ -191,11 +182,14 @@ public final class WingSettingsScreen extends Screen {
     }
 
     private void saveLook() {
-        String name = nameBox == null ? "" : nameBox.getValue().trim();
+        String name = nameText.trim();
         if (name.isEmpty()) { setStatus("Type a name first", Ui.DANGER); return; }
         WingConfig c = WingConfig.get();
         boolean replaced = c.savedLooks.stream().anyMatch(l -> l.name.equalsIgnoreCase(name));
         c.saveLook(name);
+        nameText = "";
+        nameFocused = false;
+        Ui.chime();
         setStatus((replaced ? "Updated \"" : "Saved \"") + name + "\"", Ui.GOOD);
     }
 
@@ -217,83 +211,82 @@ public final class WingSettingsScreen extends Screen {
 
     private static float time() { return (System.currentTimeMillis() % 1_000_000L) / 50f; }
 
+    private int maxScroll() { return Math.max(0, contentH - ch); }
+
     // ================================================================ drawing
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) {
-        super.extractBackground(g, mx, my, pt);
+    protected void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
         mouseX = mx; mouseY = my;
-        g.fill(0, 0, this.width, this.height, Ui.SHADE);
+        // smooth scrolling: glide toward the target
+        scrollTarget = Math.max(0, Math.min(scrollTarget, maxScroll()));
+        scroll += (scrollTarget - scroll) * Math.min(1f, dt * 14f);
+        if (Math.abs(scrollTarget - scroll) < 0.3f) scroll = scrollTarget;
 
-        // Panel and sidebar
-        Ui.box(g, px - 1, py - 1, pw + 2, ph + 2, Ui.PANEL, 0xFF2A3A5C);
+        // Glass panel with a gloss along the top
+        Ui.round(g, px - 1, py - 1, pw + 2, ph + 2, Ui.PANEL_EDGE);
+        Ui.round(g, px, py, pw, ph, Ui.PANEL);
+        g.fillGradient(px + 2, py + 1, px + pw - 2, py + ph / 3, 0x14FFFFFF, 0x00FFFFFF);
         Ui.round(g, px, py, sw, ph, Ui.SIDEBAR);
-        g.fill(px + sw - 1, py + 6, px + sw, py + ph - 6, Ui.LINE);
+        g.fill(px + sw, py + 8, px + sw + 1, py + ph - 8, Ui.LINE);
         drawSidebar(g, mx, my);
 
         // Page title and what it's for
         g.text(this.font, page.label, cx, py + 10, Ui.TEXT, false);
         g.text(this.font, Ui.fit(this.font, page.hint, cw), cx, py + 21, Ui.MUTED, false);
 
-        // Page content, clipped to the content area and scrolled
-        int max = Math.max(0, contentH - ch);
-        scroll = Math.max(0, Math.min(scroll, max));
+        // Page content, clipped and scrolled
         g.enableScissor(cx - 2, cy, cx + cw + 2, cy + ch);
         for (Control c : controls) {
             int sy = c.sy();
             if (sy + c.h < cy || sy > cy + ch) continue;
-            c.draw(g, c.hoverable && in(mx, my) && c.hit(mx, my));
+            c.draw(g, c.hoverable && inContent(mx, my) && c.hit(mx, my));
         }
         g.disableScissor();
-        if (max > 0) {                                            // thin scrollbar
-            int barH = Math.max(16, ch * ch / contentH), barY = cy + (int) ((ch - barH) * (scroll / (float) max));
-            Ui.round(g, px + pw - 6, cy, 3, ch, 0xFF161F33);
-            Ui.round(g, px + pw - 6, barY, 3, barH, Ui.ACCENT_DIM);
-        }
-
-        // The look-name box is a real text field: keep it on its anchor, hidden while scrolled out of view.
-        if (nameBox != null && nameAnchor != null) {
-            int ny = nameAnchor.sy();
-            nameBox.setX(nameAnchor.sx());
-            nameBox.setY(ny);
-            nameBox.setVisible(ny >= cy && ny + 20 <= cy + ch);
+        // soft fade at the edges while there's more to scroll
+        if (scroll > 0.5f) g.fillGradient(cx - 2, cy, cx + cw + 2, cy + 8, 0x700C1322, 0x000C1322);
+        if (scroll < maxScroll() - 0.5f) g.fillGradient(cx - 2, cy + ch - 8, cx + cw + 2, cy + ch, 0x000C1322, 0x700C1322);
+        if (maxScroll() > 0) {
+            int barH = Math.max(16, ch * ch / contentH), barY = cy + (int) ((ch - barH) * (scroll / maxScroll()));
+            Ui.round(g, px + pw - 7, cy, 3, ch, 0x30FFFFFF);
+            Ui.round(g, px + pw - 7, barY, 3, barH, Ui.ACCENT_DIM);
         }
     }
 
-    private boolean in(double mx, double my) { return Ui.in(mx, my, cx - 2, cy, cw + 4, ch); }
+    private boolean inContent(double mx, double my) { return Ui.in(mx, my, cx - 2, cy, cw + 4, ch); }
 
-    private int navTop() { return compact ? py + 30 : py + 96; }
+    private int navTop() { return compact ? py + 26 : py + 90; }
 
     private void drawSidebar(GuiGraphicsExtractor g, int mx, int my) {
         int x = px + 8, w = sw - 16;
         int titleY;
         if (!compact) {
             // Live preview: the wing item in your current wing colours (animates for Rainbow and Shimmer).
-            Ui.box(g, x, py + 8, w, 60, 0xFF0F1628, Ui.LINE);
+            Ui.glass(g, x, py + 8, w, 56, 0x40060B16, Ui.LINE);
             updatePreview();
-            if (preview != null) g.blit(RenderPipelines.GUI_TEXTURED, PREVIEW_ID, px + sw / 2 - 24, py + 14, 0, 0, 48, 48, 16, 16, 16, 16);
-            titleY = py + 74;
+            if (preview != null) g.blit(RenderPipelines.GUI_TEXTURED, PREVIEW_ID, px + sw / 2 - 24, py + 12, 0, 0, 48, 48, 16, 16, 16, 16);
+            titleY = py + 70;
         } else titleY = py + 10;
         g.text(this.font, "Wing-Lytra", px + sw / 2 - this.font.width("Wing-Lytra") / 2, titleY, Ui.TEXT, false);
 
         int y = navTop();
         for (Page p : Page.values()) {
             boolean sel = p == page, hover = Ui.in(mx, my, x, y, w, NAV_H);
-            if (sel) { Ui.round(g, x, y, w, NAV_H, Ui.ACCENT_DIM); g.fill(x, y + 4, x + 2, y + NAV_H - 4, Ui.ACCENT); }
+            if (sel) { Ui.round(g, x, y, w, NAV_H, Ui.ACCENT_DIM); g.fill(x, y + 5, x + 2, y + NAV_H - 5, Ui.ACCENT); }
             else if (hover) Ui.round(g, x, y, w, NAV_H, Ui.CARD);
-            g.item(new ItemStack(p.icon), x + 4, y + 3);
-            g.text(this.font, Ui.fit(this.font, p.label, w - 28), x + 24, y + 7, sel ? Ui.TEXT : (hover ? Ui.TEXT : Ui.MUTED), false);
-            y += NAV_H + 3;
+            Ui.icon(g, p.icon, x + 6, y + 5, sel || hover ? Ui.TEXT : Ui.MUTED, Ui.ACCENT);
+            g.text(this.font, Ui.fit(this.font, p.label, w - 30), x + 24, y + 7, sel || hover ? Ui.TEXT : Ui.MUTED, false);
+            y += NAV_H + 2;
         }
 
         // Master switch and Done at the bottom
         WingConfig c = WingConfig.get();
-        int by = py + ph - 52;
+        int by = py + ph - 50;
         boolean hov = Ui.in(mx, my, x, by, w, 20);
-        Ui.round(g, x, by, w, 20, hov ? Ui.CARD_HOVER : Ui.CARD);
-        g.text(this.font, "Wings", x + 6, by + 6, Ui.TEXT, false);
-        Ui.toggle(g, x + w - 26, by + 4, c.enabled);
-        Ui.button(g, this.font, "Done", x, py + ph - 28, w, 20, Ui.in(mx, my, x, py + ph - 28, w, 20), true);
+        Ui.glass(g, x, by, w, 20, hov ? Ui.CARD_HOVER : Ui.CARD, Ui.LINE);
+        g.text(this.font, "Wings", x + 7, by + 6, Ui.TEXT, false);
+        Ui.toggle(g, x + w - 27, by + 4, c.enabled);
+        Ui.button(g, this.font, "Done", x, py + ph - 26, w, 18, Ui.in(mx, my, x, py + ph - 26, w, 18), true);
     }
 
     // ---------------------------------------------------------------- live wing preview
@@ -348,56 +341,70 @@ public final class WingSettingsScreen extends Screen {
     // ================================================================ input
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
-        double mx = e.x(), my = e.y();
-        if (e.button() == 0) {
-            // Sidebar
-            int x = px + 8, w = sw - 16, y = navTop();
-            for (Page p : Page.values()) {
-                if (Ui.in(mx, my, x, y, w, NAV_H)) {
-                    if (page != p) { page = p; scroll = 0; status = null; resetArmed = false; armedDelete = null; refresh(); }
-                    return true;
+    protected void press(double mx, double my) {
+        nameFocused = false;
+        int x = px + 8, w = sw - 16, y = navTop();
+        for (Page p : Page.values()) {
+            if (Ui.in(mx, my, x, y, w, NAV_H)) {
+                if (page != p) {
+                    page = p; scroll = scrollTarget = 0; status = null; resetArmed = false; armedDelete = null;
+                    Ui.page();
+                    relayout();
                 }
-                y += NAV_H + 3;
+                return;
             }
-            if (Ui.in(mx, my, x, py + ph - 52, w, 20)) { WingConfig c = WingConfig.get(); c.enabled = !c.enabled; c.save(); return true; }
-            if (Ui.in(mx, my, x, py + ph - 28, w, 20)) { onClose(); return true; }
-            // Page controls
-            if (in(mx, my)) {
-                for (Control c : controls) {
-                    if (c.hoverable && c.hit(mx, my)) {
-                        c.click(mx, my);
-                        if (c instanceof Slider) dragging = c;
-                        return true;
-                    }
+            y += NAV_H + 2;
+        }
+        if (Ui.in(mx, my, x, py + ph - 50, w, 20)) {
+            WingConfig c = WingConfig.get();
+            c.enabled = !c.enabled;
+            c.save();
+            Ui.toggleSound(c.enabled);
+            return;
+        }
+        if (Ui.in(mx, my, x, py + ph - 26, w, 18)) { Ui.click(); onClose(); return; }
+        if (inContent(mx, my)) {
+            for (Control c : controls) {
+                if (c.hoverable && c.hit(mx, my)) {
+                    c.click(mx, my);
+                    if (c instanceof Slider sl) dragging = sl;
+                    return;
                 }
             }
         }
-        return super.mouseClicked(e, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
-        if (dragging != null) { dragging.click(e.x(), e.y()); return true; }
-        return super.mouseDragged(e, dx, dy);
+    protected void drag(double mx, double my) {
+        if (dragging != null) dragging.click(mx, my);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent e) {
-        if (dragging != null) { dragging = null; WingConfig.get().save(); return true; }
-        return super.mouseReleased(e);
+    protected void release() {
+        if (dragging != null) { dragging = null; WingConfig.get().save(); }
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        if (in(mx, my)) { scroll -= (int) (sy * 18); return true; }
-        return super.mouseScrolled(mx, my, sx, sy);
+    protected boolean scrolled(double mx, double my, double amount) {
+        if (!inContent(mx, my)) return false;
+        scrollTarget = (float) Math.max(0, Math.min(maxScroll(), scrollTarget - amount * 24));
+        return true;
     }
 
     @Override
-    public boolean keyPressed(KeyEvent e) {
-        if (nameBox != null && nameBox.isFocused() && (e.key() == 257 || e.key() == 335)) { saveLook(); return true; }   // Enter
-        return super.keyPressed(e);
+    protected boolean key(KeyEvent e) {
+        if (!nameFocused) return false;
+        int k = e.key();
+        if (k == 257 || k == 335) { saveLook(); return true; }                        // Enter
+        if (k == 259) { if (!nameText.isEmpty()) nameText = nameText.substring(0, nameText.length() - 1); return true; }   // Backspace
+        return false;
+    }
+
+    @Override
+    protected boolean typed(CharacterEvent e) {
+        if (!nameFocused || !e.isAllowedChatCharacter()) return false;
+        if (nameText.length() < 32) nameText += e.codepointAsString();
+        return true;
     }
 
     @Override
@@ -414,7 +421,7 @@ public final class WingSettingsScreen extends Screen {
         boolean hoverable = true;
         Control(int x, int y, int w, int h) { this.x = x; this.y = y; this.w = w; this.h = h; }
         int sx() { return cx + x; }
-        int sy() { return cy + y - scroll; }
+        int sy() { return cy + y - Math.round(scroll); }
         boolean hit(double mx, double my) { return Ui.in(mx, my, sx(), sy(), w, h); }
         abstract void draw(GuiGraphicsExtractor g, boolean hover);
         void click(double mx, double my) {}
@@ -430,101 +437,109 @@ public final class WingSettingsScreen extends Screen {
     private final class Toggle extends Control {
         final String label, sub; final Supplier<Boolean> get; final Consumer<Boolean> set;
         Toggle(String label, String sub, int y, Supplier<Boolean> get, Consumer<Boolean> set) {
-            super(0, y, cw, 28); this.label = label; this.sub = sub; this.get = get; this.set = set;
+            super(0, y, cw, 27); this.label = label; this.sub = sub; this.get = get; this.set = set;
         }
         @Override void draw(GuiGraphicsExtractor g, boolean hover) {
-            Ui.round(g, sx(), sy(), w, h, hover ? Ui.CARD_HOVER : Ui.CARD);
+            Ui.glass(g, sx(), sy(), w, h, hover ? Ui.CARD_HOVER : Ui.CARD, Ui.LINE);
             g.text(font, label, sx() + 8, sy() + 5, Ui.TEXT, false);
-            g.text(font, Ui.fit(font, sub, w - 48), sx() + 8, sy() + 16, Ui.MUTED, false);
+            g.text(font, Ui.fit(font, sub, w - 48), sx() + 8, sy() + 15, Ui.MUTED, false);
             Ui.toggle(g, sx() + w - 30, sy() + 8, get.get());
         }
-        @Override void click(double mx, double my) { set.accept(!get.get()); WingConfig.get().save(); }
+        @Override void click(double mx, double my) {
+            set.accept(!get.get());
+            WingConfig.get().save();
+            Ui.toggleSound(get.get());
+        }
     }
 
     private final class Slider extends Control {
         final String label; final float min, max; final Supplier<Float> get; final Consumer<Float> set;
         Slider(String label, float min, float max, int y, Supplier<Float> get, Consumer<Float> set) {
-            super(0, y, cw, 34); this.label = label; this.min = min; this.max = max; this.get = get; this.set = set;
+            super(0, y, cw, 31); this.label = label; this.min = min; this.max = max; this.get = get; this.set = set;
         }
         int trackX() { return sx() + 8; }
         int trackW() { return w - 16; }
         @Override void draw(GuiGraphicsExtractor g, boolean hover) {
-            Ui.round(g, sx(), sy(), w, h, hover || dragging == this ? Ui.CARD_HOVER : Ui.CARD);
+            Ui.glass(g, sx(), sy(), w, h, hover || dragging == this ? Ui.CARD_HOVER : Ui.CARD, Ui.LINE);
             String val = Math.round(get.get() * 100) + "%";
-            g.text(font, label, sx() + 8, sy() + 6, Ui.TEXT, false);
-            g.text(font, val, sx() + w - 8 - font.width(val), sy() + 6, Ui.ACCENT, false);
+            g.text(font, label, sx() + 8, sy() + 5, Ui.TEXT, false);
+            g.text(font, val, sx() + w - 8 - font.width(val), sy() + 5, Ui.ACCENT, false);
             float f = Math.max(0, Math.min(1, (get.get() - min) / (max - min)));
-            int tx = trackX(), tw = trackW(), ty = sy() + 22, fill = Math.round(tw * f);
+            int tx = trackX(), tw = trackW(), ty = sy() + 20, fill = Math.round(tw * f);
             Ui.round(g, tx, ty, tw, 4, Ui.OFF);
             if (fill > 0) Ui.round(g, tx, ty, Math.max(4, fill), 4, Ui.ACCENT);
-            Ui.round(g, tx + fill - 3, ty - 4, 7, 12, 0xFFEAF1FB);
+            Ui.round(g, tx + fill - 3, ty - 3, 7, 10, 0xFFF0F6FF);
         }
         @Override void click(double mx, double my) {
             float f = (float) Math.max(0, Math.min(1, (mx - trackX()) / trackW()));
-            float v = min + f * (max - min);
-            set.accept(Math.round(v * 20f) / 20f);                  // 5% steps
+            float v = Math.round((min + f * (max - min)) * 20f) / 20f;        // 5% steps
+            if (v != get.get()) { set.accept(v); Ui.tick(); }
         }
     }
 
     private final class Segmented extends Control {
         final String label; final String[] values; final Supplier<String> get; final Consumer<String> set;
         Segmented(String label, String[] values, int y, Supplier<String> get, Consumer<String> set) {
-            super(0, y, cw, 38); this.label = label; this.values = values; this.get = get; this.set = set;
+            super(0, y, cw, 35); this.label = label; this.values = values; this.get = get; this.set = set;
         }
+        int segW() { return (w - 16 - (values.length - 1) * 3) / values.length; }
         @Override void draw(GuiGraphicsExtractor g, boolean hover) {
-            Ui.round(g, sx(), sy(), w, h, Ui.CARD);
+            Ui.glass(g, sx(), sy(), w, h, Ui.CARD, Ui.LINE);
             g.text(font, label, sx() + 8, sy() + 5, Ui.TEXT, false);
-            int segW = (w - 16 - (values.length - 1) * 3) / values.length;
+            int segW = segW();
             for (int i = 0; i < values.length; i++) {
-                int x = sx() + 8 + i * (segW + 3), y = sy() + 17;
+                int x = sx() + 8 + i * (segW + 3), y = sy() + 16;
                 boolean sel = values[i].equalsIgnoreCase(get.get());
-                boolean hov = Ui.in(mouseX, mouseY, x, y, segW, 15);
-                Ui.round(g, x, y, segW, 15, sel ? Ui.ACCENT : (hov ? Ui.CARD_HOVER : 0xFF0F1628));
+                boolean hov = Ui.in(mouseX, mouseY, x, y, segW, 14);
+                Ui.round(g, x, y, segW, 14, sel ? Ui.ACCENT : (hov ? Ui.CARD_HOVER : Ui.FIELD));
                 String t = Ui.fit(font, nice(values[i]), segW - 6);
-                g.text(font, t, x + segW / 2 - font.width(t) / 2, y + 4, sel ? 0xFF0A1424 : Ui.TEXT, false);
+                g.text(font, t, x + segW / 2 - font.width(t) / 2, y + 3, sel ? Ui.ON_ACCENT : Ui.TEXT, false);
             }
         }
         @Override void click(double mx, double my) {
-            int segW = (w - 16 - (values.length - 1) * 3) / values.length;
+            int segW = segW();
             for (int i = 0; i < values.length; i++) {
                 int x = sx() + 8 + i * (segW + 3);
-                if (Ui.in(mx, my, x, sy() + 17, segW, 15)) { set.accept(values[i]); WingConfig.get().save(); }
+                if (Ui.in(mx, my, x, sy() + 16, segW, 14) && !values[i].equalsIgnoreCase(get.get())) {
+                    set.accept(values[i]);
+                    WingConfig.get().save();
+                    Ui.click();
+                }
             }
         }
     }
 
-    /** One colour preset: its name and a strip of its colours. The one you're wearing is outlined. */
+    /** One colour preset: its name and a strip of its colours. The one you're wearing glows. */
     private final class PresetCard extends Control {
         final WingColors.Preset p;
         PresetCard(WingColors.Preset p, int x, int y, int w, int h) { super(x, y, w, h); this.p = p; }
         @Override void draw(GuiGraphicsExtractor g, boolean hover) {
             WingConfig c = WingConfig.get();
             boolean sel = p.id().equals(c.colorPreset);
-            Ui.box(g, sx(), sy(), w, h, hover ? Ui.CARD_HOVER : Ui.CARD, sel ? Ui.ACCENT : (hover ? Ui.ACCENT_DIM : Ui.CARD));
+            Ui.glass(g, sx(), sy(), w, h, sel ? 0x704C82BA : (hover ? Ui.CARD_HOVER : Ui.CARD), sel ? Ui.ACCENT : (hover ? Ui.ACCENT_DIM : Ui.LINE));
             String name = Ui.fit(font, presetName(p), w - 10);
-            g.text(font, name, sx() + w / 2 - font.width(name) / 2, sy() + 6, sel ? Ui.TEXT : 0xFFC9D3E6, false);
+            g.text(font, name, sx() + w / 2 - font.width(name) / 2, sy() + 5, sel ? Ui.TEXT : 0xFFD2DCEE, false);
             String real = c.colorPreset;
             c.colorPreset = p.id();
             WingColors.Ramp r = new WingColors.Ramp();
             WingColors.fill(r, c, 1f, false, time());
             c.colorPreset = real;                                   // only borrowed to read this preset's colours
-            int x0 = sx() + 6, sw = w - 12, y0 = sy() + h - 11;
+            int x0 = sx() + 6, sw = w - 12, y0 = sy() + h - 9;
             for (int k = 0; k < sw; k++) {
                 int col = r.flat ? (p.texture() == WingColors.Texture.ORIGINAL ? 0xFF45434F : 0xFFC9C6D6) : r.at(k / (float) (sw - 1));
-                g.fill(x0 + k, y0, x0 + k + 1, y0 + 5, col);
+                g.fill(x0 + k, y0, x0 + k + 1, y0 + 4, col);
             }
         }
         @Override void click(double mx, double my) {
             WingConfig c = WingConfig.get();
-            c.colorPreset = p.id();
-            c.save();
+            if (!p.id().equals(c.colorPreset)) { c.colorPreset = p.id(); c.save(); Ui.click(); }
         }
     }
 
     /** Root / Main / Tip: shows the colour the wings have there now; opens the colour wheel to fine-tune it. */
     private final class Swatch extends Control {
         final ColorWheelScreen.Part part;
-        Swatch(ColorWheelScreen.Part part, int x, int y, int w) { super(x, y, w, 38); this.part = part; }
+        Swatch(ColorWheelScreen.Part part, int x, int y, int w) { super(x, y, w, 34); this.part = part; }
         int color() {
             WingColors.Ramp r = new WingColors.Ramp();
             WingColors.fill(r, WingConfig.get(), 1f, false, time());
@@ -533,13 +548,15 @@ public final class WingSettingsScreen extends Screen {
         }
         @Override void draw(GuiGraphicsExtractor g, boolean hover) {
             boolean custom = "custom".equals(WingConfig.get().colorPreset);
-            Ui.box(g, sx(), sy(), w, h, hover ? Ui.CARD_HOVER : Ui.CARD, custom ? Ui.ACCENT_DIM : (hover ? Ui.ACCENT_DIM : Ui.CARD));
+            Ui.glass(g, sx(), sy(), w, h, hover ? Ui.CARD_HOVER : Ui.CARD, custom || hover ? Ui.ACCENT_DIM : Ui.LINE);
             int col = color();
-            Ui.box(g, sx() + 6, sy() + 6, 26, 26, 0xFF000000 | col, 0xFF000000);
-            g.text(font, Ui.fit(font, part.label, w - 42), sx() + 38, sy() + 8, Ui.TEXT, false);
-            g.text(font, Ui.fit(font, WingColors.hex(col), w - 42), sx() + 38, sy() + 21, Ui.MUTED, false);
+            Ui.round(g, sx() + 5, sy() + 5, 24, 24, 0xFF000000);
+            Ui.round(g, sx() + 6, sy() + 6, 22, 22, 0xFF000000 | col);
+            g.text(font, Ui.fit(font, part.label, w - 38), sx() + 34, sy() + 7, Ui.TEXT, false);
+            g.text(font, Ui.fit(font, WingColors.hex(col), w - 38), sx() + 34, sy() + 19, Ui.MUTED, false);
         }
         @Override void click(double mx, double my) {
+            Ui.click();
             if (!"custom".equals(WingConfig.get().colorPreset)) startCustomFromCurrent();
             minecraft.gui.setScreen(new ColorWheelScreen(WingSettingsScreen.this, part));
         }
@@ -548,57 +565,80 @@ public final class WingSettingsScreen extends Screen {
     private final class Action extends Control {
         final Supplier<String> label; final boolean primary; final Runnable run;
         Action(Supplier<String> label, int x, int y, int w, boolean primary, Runnable run) {
-            super(x, y, w, 20); this.label = label; this.primary = primary; this.run = run;
+            super(x, y, w, 19); this.label = label; this.primary = primary; this.run = run;
         }
         @Override void draw(GuiGraphicsExtractor g, boolean hover) { Ui.button(g, font, label.get(), sx(), sy(), w, h, hover, primary); }
-        @Override void click(double mx, double my) { run.run(); }
+        @Override void click(double mx, double my) { Ui.click(); run.run(); }
+    }
+
+    /** The look-name text field: click it, type, press Enter or Save. */
+    private final class NameField extends Control {
+        NameField(int y, int w) { super(0, y, w, 19); }
+        @Override void draw(GuiGraphicsExtractor g, boolean hover) {
+            Ui.round(g, sx(), sy(), w, h, nameFocused ? Ui.ACCENT : (hover ? Ui.ACCENT_DIM : Ui.LINE));
+            Ui.round(g, sx() + 1, sy() + 1, w - 2, h - 2, Ui.FIELD);
+            boolean empty = nameText.isEmpty();
+            String shown = empty ? "Name, e.g. Frost" : nameText;
+            // keep the end of long names visible
+            while (!empty && shown.length() > 1 && font.width(shown) > w - 14) shown = shown.substring(1);
+            g.text(font, shown, sx() + 6, sy() + 6, empty ? 0xFF6F7C96 : Ui.TEXT, false);
+            if (nameFocused && (System.currentTimeMillis() / 500) % 2 == 0) {
+                int cxp = sx() + 6 + (empty ? 0 : font.width(shown)) + 1;
+                g.fill(cxp, sy() + 4, cxp + 1, sy() + h - 4, Ui.ACCENT);
+            }
+        }
+        @Override void click(double mx, double my) { nameFocused = true; }
     }
 
     private final class SkinRow extends Control {
         final String file;
-        SkinRow(String file, int y) { super(0, y, cw, 22); this.file = file; }
+        SkinRow(String file, int y) { super(0, y, cw, 20); this.file = file; }
         @Override void draw(GuiGraphicsExtractor g, boolean hover) {
             String cur = WingConfig.get().wingSkin == null ? "" : WingConfig.get().wingSkin;
             boolean sel = cur.equals(file);
-            Ui.round(g, sx(), sy(), w, h, sel ? Ui.ACCENT_DIM : (hover ? Ui.CARD_HOVER : Ui.CARD));
-            if (sel) g.fill(sx(), sy() + 4, sx() + 2, sy() + h - 4, Ui.ACCENT);
+            Ui.glass(g, sx(), sy(), w, h, sel ? 0x704C82BA : (hover ? Ui.CARD_HOVER : Ui.CARD), sel ? Ui.ACCENT : Ui.LINE);
             String name = file.isEmpty() ? "Off (your normal skin)" : (file.toLowerCase(java.util.Locale.ROOT).endsWith(".png") ? file.substring(0, file.length() - 4) : file);
-            g.text(font, Ui.fit(font, name, w - 30), sx() + 10, sy() + 7, sel ? Ui.TEXT : 0xFFC9D3E6, false);
+            g.text(font, Ui.fit(font, name, w - 20), sx() + 9, sy() + 6, sel ? Ui.TEXT : 0xFFD2DCEE, false);
         }
         @Override void click(double mx, double my) {
             WingConfig c = WingConfig.get();
+            if (file.equals(c.wingSkin)) return;
             c.wingSkin = file;
             SkinSwap.error = null;
             if (!file.isEmpty()) SkinSwap.texture(file);            // load now, so problems show right away
             c.save();
+            Ui.click();
         }
     }
 
     private final class LookRow extends Control {
         final WingConfig.Look look;
-        LookRow(WingConfig.Look look, int y) { super(0, y, cw, 24); this.look = look; }
+        LookRow(WingConfig.Look look, int y) { super(0, y, cw, 22); this.look = look; }
         int loadW() { return font.width("Load") + 16; }
         int delW() { return font.width(look.name.equals(armedDelete) ? "Sure?" : "Delete") + 16; }
         @Override void draw(GuiGraphicsExtractor g, boolean hover) {
-            Ui.round(g, sx(), sy(), w, h, hover ? Ui.CARD_HOVER : Ui.CARD);
-            int dx = sx() + w - 4 - delW(), lx = dx - 4 - loadW();
-            g.text(font, Ui.fit(font, look.name, lx - sx() - 14), sx() + 8, sy() + 8, Ui.TEXT, false);
-            Ui.button(g, font, "Load", lx, sy() + 3, loadW(), 18, Ui.in(mouseX, mouseY, lx, sy() + 3, loadW(), 18), true);
+            Ui.glass(g, sx(), sy(), w, h, hover ? Ui.CARD_HOVER : Ui.CARD, Ui.LINE);
+            int dx = sx() + w - 3 - delW(), lx = dx - 4 - loadW();
+            g.text(font, Ui.fit(font, look.name, lx - sx() - 14), sx() + 8, sy() + 7, Ui.TEXT, false);
+            Ui.button(g, font, "Load", lx, sy() + 3, loadW(), 16, Ui.in(mouseX, mouseY, lx, sy() + 3, loadW(), 16), true);
             boolean armed = look.name.equals(armedDelete);
-            int dc = armed ? 0xFF5A2A30 : (Ui.in(mouseX, mouseY, dx, sy() + 3, delW(), 18) ? Ui.CARD_HOVER : 0xFF0F1628);
-            Ui.box(g, dx, sy() + 3, delW(), 18, dc, armed ? Ui.DANGER : Ui.LINE);
+            boolean dh = Ui.in(mouseX, mouseY, dx, sy() + 3, delW(), 16);
+            Ui.round(g, dx, sy() + 3, delW(), 16, armed ? Ui.DANGER : (dh ? Ui.ACCENT_DIM : Ui.LINE));
+            Ui.round(g, dx + 1, sy() + 4, delW() - 2, 14, armed ? 0xC05A2A30 : Ui.FIELD);
             String t = armed ? "Sure?" : "Delete";
-            g.text(font, t, dx + delW() / 2 - font.width(t) / 2, sy() + 8, armed ? Ui.DANGER : Ui.MUTED, false);
+            g.text(font, t, dx + delW() / 2 - font.width(t) / 2, sy() + 7, armed ? Ui.DANGER : Ui.MUTED, false);
         }
         @Override void click(double mx, double my) {
-            int dx = sx() + w - 4 - delW(), lx = dx - 4 - loadW();
+            int dx = sx() + w - 3 - delW(), lx = dx - 4 - loadW();
             WingConfig c = WingConfig.get();
-            if (Ui.in(mx, my, lx, sy() + 3, loadW(), 18)) {
+            if (Ui.in(mx, my, lx, sy() + 3, loadW(), 16)) {
                 look.applyTo(c);
                 c.save();
                 armedDelete = null;
+                Ui.chime();
                 setStatus("Loaded \"" + look.name + "\"", Ui.GOOD);
-            } else if (Ui.in(mx, my, dx, sy() + 3, delW(), 18)) {
+            } else if (Ui.in(mx, my, dx, sy() + 3, delW(), 16)) {
+                Ui.click();
                 if (!look.name.equals(armedDelete)) { armedDelete = look.name; return; }   // first click asks
                 c.savedLooks.removeIf(l -> l.name.equals(look.name));
                 c.save();
