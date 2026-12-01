@@ -95,7 +95,10 @@ public final class ColorWheelScreen extends Screen {
         rightX = barX + 12 + 16;
 
         // Tabs for the three colours
-        int tabW = 60, tabsX = this.width / 2 - (tabW * 3 + 8) / 2;
+        int tabW = 0;                                     // wide enough for "[ Main ]" in whatever font is loaded
+        for (Part p : Part.values()) tabW = Math.max(tabW, this.font.width("[ " + p.label + " ]") + 16);
+        tabW = Math.max(60, tabW);
+        int tabsX = this.width / 2 - (tabW * 3 + 8) / 2;
         for (Part p : Part.values()) {
             int i = p.ordinal();
             Button b = Button.builder(Component.literal(p == part ? "[ " + p.label + " ]" : p.label), btn -> {

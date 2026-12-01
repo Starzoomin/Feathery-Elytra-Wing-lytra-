@@ -32,12 +32,11 @@ public final class WingSettingsScreen extends Screen {
     /** Remembered across openings (and while the colour wheel is open), so you land back where you were. */
     private static Tab tab = Tab.LOOK;
 
-    private static final int W = 210, ROW = 20, GAP = 26;
+    private static final int ROW = 20, GAP = 26;
 
     private final Screen parent;
-    private Button presetButton;
     private Button rootBtn, mainBtn, tipBtn;
-    private int x0, top, barY;
+    private int W, tabW, x0, top, barY;
     private boolean resetArmed;
 
     public WingSettingsScreen(Screen parent) {
@@ -50,13 +49,22 @@ public final class WingSettingsScreen extends Screen {
         resetArmed = false;
         rootBtn = mainBtn = tipBtn = null;
         WingConfig c = WingConfig.get();
+        // Size everything from the text it has to hold, so wide fonts (resource packs) never overflow and scroll.
+        int longest = 0;
+        for (String s : new String[]{"Feathers when folded: Normal", "Hide cape with wings: OFF", "Feather thickness: 200%",
+                "Idle liveliness: 200%", skinLabel().getString(), presetLabel().getString(), "Customise colours..."})
+            longest = Math.max(longest, this.font.width(s));
+        int tabText = 0;
+        for (Tab t : Tab.values()) tabText = Math.max(tabText, this.font.width(t.label));
+        tabW = tabText + 20;
+        W = Math.min(this.width - 20, Math.max(Math.max(210, longest + 28), tabW * 3 + 8));
         x0 = this.width / 2 - W / 2;
         int tabsY = Math.max(30, this.height / 2 - 118);
         barY = tabsY + 26;
         top = barY + 26;
 
         // ---------------- tabs
-        int tabW = 74, tabsX = this.width / 2 - (tabW * 3 + 8) / 2;
+        int tabsX = this.width / 2 - (tabW * 3 + 8) / 2;
         for (Tab t : Tab.values()) {
             Button b = Button.builder(Component.literal(t.label), btn -> { tab = t; refresh(); })
                     .bounds(tabsX + t.ordinal() * (tabW + 4), tabsY, tabW, ROW).build();
@@ -69,9 +77,9 @@ public final class WingSettingsScreen extends Screen {
             case LOOK -> {
                 toggle(y, "Wings", () -> c.enabled, v -> c.enabled = v);
                 y += GAP;
-                addRenderableWidget(Button.builder(Component.literal("<"), b -> cyclePreset(-1)).bounds(x0, y, ROW, ROW).build());
-                presetButton = addRenderableWidget(Button.builder(presetLabel(), b -> cyclePreset(1)).bounds(x0 + 24, y, W - 48, ROW).build());
-                addRenderableWidget(Button.builder(Component.literal(">"), b -> cyclePreset(1)).bounds(x0 + W - ROW, y, ROW, ROW).build());
+                // One button: opens a grid of every colour preset to pick from.
+                addRenderableWidget(Button.builder(presetLabel(), b -> this.minecraft.gui.setScreen(new ColorPresetScreen(this)))
+                        .bounds(x0, y, W, ROW).build());
                 y += GAP;
                 if ("custom".equals(c.colorPreset)) {
                     // Three colour buttons on one row; each opens the colour wheel on that part.
@@ -119,10 +127,18 @@ public final class WingSettingsScreen extends Screen {
                 y += GAP;
                 String[] arms = {"same", "wide", "slim"};
                 int half = (W - 4) / 2;
-                cycle(x0, y, half, "Arms", arms, () -> c.wingSkinArms, v -> c.wingSkinArms = v);
-                addRenderableWidget(Button.builder(Component.literal("Open skins folder"), b -> SkinSwap.openFolder())
-                        .bounds(x0 + half + 4, y, W - half - 4, ROW).build());
-                y += GAP + 12;                                       // a little space between the two groups
+                boolean sideBySide = this.font.width("Arms: Same") + 20 <= half && this.font.width("Open skins folder") + 20 <= W - half - 4;
+                Button folder = Button.builder(Component.literal("Open skins folder"), b -> SkinSwap.openFolder()).build();
+                if (sideBySide) {
+                    cycle(x0, y, half, "Arms", arms, () -> c.wingSkinArms, v -> c.wingSkinArms = v);
+                    folder.setRectangle(W - half - 4, ROW, x0 + half + 4, y);
+                } else {                                             // wide font: one per row so neither text scrolls
+                    cycle(x0, y, W, "Arms", arms, () -> c.wingSkinArms, v -> c.wingSkinArms = v);
+                    y += GAP;
+                    folder.setRectangle(W, ROW, x0, y);
+                }
+                addRenderableWidget(folder);
+                y += GAP + (sideBySide ? 12 : 6);                     // a little space between the two groups
                 addRenderableWidget(Button.builder(Component.literal("My presets..."), b -> this.minecraft.gui.setScreen(new WingPresetsScreen(this)))
                         .bounds(x0, y, W, ROW).build());
                 y += GAP;
@@ -193,22 +209,13 @@ public final class WingSettingsScreen extends Screen {
     }
 
     /** Switching from a preset to Custom: start from the colours the wings have right now, not from old custom ones. */
-    private static void startCustomFromCurrent() {
+    static void startCustomFromCurrent() {
         WingConfig c = WingConfig.get();
         WingColors.Ramp r = new WingColors.Ramp();
         WingColors.fill(r, c, 1f, false, 0);
         if (!r.flat) { c.customRoot = WingColors.hex(r.root); c.customMain = WingColors.hex(r.main); c.customTip = WingColors.hex(r.tip); }
         c.colorPreset = "custom";
         c.save();
-    }
-
-    private void cyclePreset(int dir) {
-        WingConfig c = WingConfig.get();
-        boolean wasCustom = "custom".equals(c.colorPreset);
-        c.colorPreset = WingColors.next(c.colorPreset, dir).id();
-        save();
-        if (wasCustom != "custom".equals(c.colorPreset)) refresh();   // colour buttons appear / disappear
-        else presetButton.setMessage(presetLabel());
     }
 
     private void resetDefaults() {
@@ -237,7 +244,7 @@ public final class WingSettingsScreen extends Screen {
         WingColors.Ramp ramp = new WingColors.Ramp();
         WingColors.fill(ramp, c, 1f, false, (now % 1_000_000L) / 50f);
         WingColors.Preset p = WingColors.preset(c.colorPreset);
-        int bw = 3 * 74 + 8, bx = this.width / 2 - bw / 2;
+        int bw = W, bx = x0;
         for (int i = 0; i < bw; i++) {
             int col = ramp.flat ? (p.texture() == WingColors.Texture.ORIGINAL ? 0xFF45434F : 0xFFC9C6D6) : ramp.at(i / (float) (bw - 1));
             g.fill(bx + i, barY, bx + i + 1, barY + 4, col);
@@ -279,8 +286,8 @@ public final class WingSettingsScreen extends Screen {
 
     private static Component presetLabel() {
         WingColors.Preset p = WingColors.preset(WingConfig.get().colorPreset);
-        if (p.id().equals("theme")) return Component.literal("Theme: " + WingColors.themeName(WingColors.themeSource.get()));
-        return Component.literal(p.name());
+        if (p.id().equals("theme")) return Component.literal("Colours: Theme (" + WingColors.themeName(WingColors.themeSource.get()) + ")");
+        return Component.literal("Colours: " + p.name());
     }
 
     private static String nice(String id) {
